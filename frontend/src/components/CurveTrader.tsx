@@ -196,7 +196,7 @@ export function CurveTrader({
       setMu(Number(price.toFixed(d)));
     } else if (dragging === "sigma") {
       const dist = Math.abs(price - mu);
-      const minSig = (market.maxPrice - market.minPrice) * 0.03;
+      const minSig = Math.max(0.012, (market.maxPrice - market.minPrice) * 0.03);
       const maxSig = (market.maxPrice - market.minPrice) * 0.35;
       setSigma(Number(Math.max(minSig, Math.min(maxSig, dist)).toFixed(d)));
     }

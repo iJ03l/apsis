@@ -238,7 +238,8 @@ export default {
       }
       try {
         const prices = await fetchLivePrices();
-        const xlmPrice = prices["XLM-USD"]?.median || 0.42;
+        const xlmPrice = prices["XLM-USD"]?.median || 0.12;
+        const sigma0 = Math.max(0.015, xlmPrice * 0.15);
         const nowMs = Date.now();
         const endMs = nowMs + 3_600_000; // 1h window (can be settled early in demo)
 
@@ -250,7 +251,7 @@ export default {
           new Address(XLM_SAC).toScVal(),
           nativeToScVal("XLM-5M", { type: "string" }),
           nativeToScVal(BigInt(Math.round(xlmPrice * SCALE)), { type: "i128" }),
-          nativeToScVal(BigInt(Math.round(xlmPrice * 0.08 * SCALE)), { type: "i128" }),
+          nativeToScVal(BigInt(Math.round(sigma0 * SCALE)), { type: "i128" }),
           nativeToScVal(0n, { type: "i128" }),
           nativeToScVal(40_000_000_000n, { type: "i128" }),
           nativeToScVal(2_000_000_000n, { type: "i128" }), // 200 XLM backing
