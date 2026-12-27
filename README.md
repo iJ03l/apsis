@@ -42,6 +42,13 @@ Apsis is a continuous **Split-Normal (skewed Gaussian) distribution prediction m
 - **Yield-Bearing Vault Backing:** Tracks `accrue_yield` for idle LP backing (e.g., Blend / DeFindex / tokenized T-bill yield) on top of trading fees.
 - **Multi-Oracle Guard (`oracle.rs`):** Enforces median aggregation across multiple feeds (Reflector / Pyth / RedStone) with a 5-minute staleness check and 3% max-deviation circuit breaker.
 
+## Why Stellar (Protocol 30)
+
+- **Native Stellar Asset Contract (SAC) USDC:** Traders settle directly in native Stellar `USDC` without ERC-20 `approve()` double-transaction friction or wrapped-token fragmentation, and Freighter/Varial + 1-click Burners hold standard Stellar assets natively.
+- **Fast, Sub-Cent Execution for 5-Minute Rolling Markets:** Executing `no_std` fixed-point `exp`/`ln`/`sqrt` and verifying a 64-point on-chain max-loss certificate on every 5-minute round (`BTC-5M`, `SOL-5M`, `XLM-5M`, `ETH-5M`) is economically viable thanks to Stellar's ~5s finality and sub-cent Soroban fees.
+- **Built for Stellar's $5B+ RWA & Yield Ecosystem:** Unlike idle stablecoin prediction pools on other chains, Apsis's vault accounting (`accrue_yield` + `withdraw_released`) is designed to plug idle LP backing directly into Stellar's tokenized T-bills and Blend/DeFindex vaults so LPs earn base yield on top of trading fees.
+- **Protocol 30 ("Bell") Ready:** Built against `soroban-sdk 30.0.0`, `stellar-cli 30.0.1`, and `@stellar/stellar-sdk 17.4.0` (`TransactionMetaV4` XDR) with deterministic 24.4 KB optimized `wasm32v1-none` bytecode.
+
 ---
 
 ## Verification & Fuzz Tests
