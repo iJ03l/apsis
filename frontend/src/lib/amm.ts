@@ -62,7 +62,10 @@ export function quoteTrade(
   }
 
   const unitLoss = -unitMinPnl + unitSlack;
-  const kPos = unitLoss <= 1e-9 ? kPool : Math.min(kPool, (stake * kPool) / unitLoss);
+  // Normalize max pool depth to sigma so high-price assets (BTC/ETH) and low-price assets (XLM) scale identically
+  const effectivePoolK = Math.max(kPool, 5000 * 2.506628 * from.sigma);
+  const kPos =
+    unitLoss <= 1e-12 ? effectivePoolK : Math.min(effectivePoolK, (stake * kPool) / unitLoss);
 
   let minPnl = 0;
   let maxPnl = 0;
