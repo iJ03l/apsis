@@ -19,12 +19,11 @@ export function ShareCardModal({
   const shareUrl = `https://apsis-web.idahorjoel.workers.dev/market/${pos.marketId}`;
   const shareText =
     role === "WIN"
-      ? `WON +${net.toFixed(2)} XLM trading the ${pos.marketSymbol} curve on Apsis (Stellar Protocol 30)`
+      ? `WON +$${net.toFixed(2)} USDC trading ${pos.marketSymbol} on Apsis (Stellar Protocol 30)`
       : role === "LOSS"
-        ? `Traded the ${pos.marketSymbol} curve on Apsis (${net.toFixed(2)} XLM capped max loss)`
-        : `Just shaped a ${pos.marketSymbol} curve on Apsis (Target ${pos.unit}${pos.to.mu.toFixed(pos.to.mu < 10 ? 3 : 1)}, Stake ${pos.stake} XLM)`;
+        ? `Traded ${pos.marketSymbol} on Apsis ($${net.toFixed(2)} USDC capped max loss)`
+        : `Shaped a ${pos.marketSymbol} curve on Apsis ($${pos.stake} USDC stake)`;
 
-  // Build mini SVG curve path for the card
   const lo = pos.to.mu - pos.to.sigma * 3.5;
   const hi = pos.to.mu + pos.to.sigma * 3.5;
   const vals: number[] = [];
@@ -56,7 +55,6 @@ export function ShareCardModal({
         className="w-full max-w-md space-y-4 rounded-3xl border border-zinc-800 bg-[#0A0A0C] p-5"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Visual Share Card */}
         <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-black p-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -85,12 +83,12 @@ export function ShareCardModal({
               style={{ color: accent }}
             >
               {role === "OPEN"
-                ? `${pos.stake} XLM`
-                : `${net >= 0 ? "+" : ""}${net.toFixed(2)} XLM`}
+                ? `$${pos.stake} USDC`
+                : `${net >= 0 ? "+" : "-"}$${Math.abs(net).toFixed(2)}`}
             </div>
             <div className="mt-1 font-mono text-xs text-zinc-400">
               Target {pos.unit}
-              {pos.to.mu.toFixed(pos.to.mu < 10 ? 3 : 1)} · Peak {pos.peakPayout.toFixed(1)} XLM
+              {pos.to.mu.toFixed(pos.to.mu < 10 ? 3 : 1)} · Peak ${pos.peakPayout.toFixed(2)} USDC
             </div>
           </div>
 
@@ -99,12 +97,11 @@ export function ShareCardModal({
           </svg>
 
           <div className="mt-3 flex items-center justify-between border-t border-zinc-900 pt-3 font-mono text-[10px] text-zinc-500">
-            <span>STELLAR PROTOCOL 30</span>
+            <span>STELLAR PROTOCOL 30 · USDC</span>
             <span>apsis-web.idahorjoel.workers.dev</span>
           </div>
         </div>
 
-        {/* Share Actions */}
         <div className="grid grid-cols-2 gap-2.5">
           <a
             href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`}

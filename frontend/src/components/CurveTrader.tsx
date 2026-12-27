@@ -5,7 +5,8 @@ export interface MarketSpec {
   id: number;
   symbol: string;
   title: string;
-  category: "Fast" | "Crypto" | "Macro";
+  laymanContext: string;
+  category: "5m" | "15m" | "Macro";
   unit: string;
   suffix?: string;
   minPrice: number;
@@ -17,10 +18,13 @@ export interface MarketSpec {
   oracleMedian: number;
   oracleSources: string[];
   spreadPct?: number;
+  startTsMs: number;
+  endTsMs: number;
+  antiSnipeMs: number;
   resolved?: boolean;
   outcome?: number;
-  bXlm?: number;
-  totalCollateralXlm?: number;
+  bUsdc?: number;
+  totalCollateralUsdc?: number;
   positionCount?: number;
 }
 
@@ -48,7 +52,7 @@ export function CurveTrader({
   isConnected,
   isSubmitting,
   onPlaceTrade,
-  onConnectBurner,
+  onOpenConnect,
 }: {
   market: MarketSpec;
   isConnected: boolean;
@@ -60,12 +64,12 @@ export function CurveTrader({
     beLow: number | null,
     beHigh: number | null,
   ) => Promise<void>;
-  onConnectBurner: () => Promise<void>;
+  onOpenConnect: () => void;
 }) {
   const [mu, setMu] = useState<number>(market.marketCurve.mu);
   const [sigma, setSigma] = useState<number>(market.marketCurve.sigma);
   const [skew, setSkew] = useState<number>(market.marketCurve.skew);
-  const [stake, setStake] = useState<number>(10);
+  const [stake, setStake] = useState<number>(25);
   const [viewMode, setViewMode] = useState<"curve" | "payout">("curve");
   const [dragging, setDragging] = useState<"mu" | "sigma" | null>(null);
 
@@ -120,7 +124,7 @@ export function CurveTrader({
   };
 
   const W = 720;
-  const H = 260;
+  const H = 250;
   const PAD_X = 40;
   const PAD_Y = 26;
   const plotW = W - PAD_X * 2;
@@ -202,14 +206,25 @@ export function CurveTrader({
     }
   };
 
+  const netGain = Math.max(0, quote.peakPayout - stake);
+  const isExpired = Date.now() >= market.endTsMs;
+
   return (
-    <div className="rounded-3xl border border-zinc-900 bg-[#0A0A0C] p-5 sm:p-6">
-      {/* Controls Bar */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <div className="rounded-3xl bg-black p-5 text-white shadow-2xl sm:p-6">
+      {/* Market Context & Oracle Indication */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-900 pb-3.5 text-xs">
+        <p className="font-medium text-zinc-300">{market.laymanContext}</p>
+        <span className="rounded-full bg-zinc-900 px-3 py-1 font-mono text-[11px] text-zinc-400">
+          Settler: 3-Oracle Relay ({market.oracleSources.slice(0, 2).join(" + ")})
+        </span>
+      </div>
+
+      {/* Presets + Toggle */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {[
             { id: "bullish", label: "Bullish" },
-            { id: "pin", label: "Pin" },
+            { id: "pin", label: "Pin Spot" },
             { id: "bearish", label: "Bearish" },
             { id: "vol", label: "Wide" },
           ].map((p) => (
@@ -217,18 +232,18 @@ export function CurveTrader({
               key={p.id}
               type="button"
               onClick={() => applyPreset(p.id as "bullish" | "pin" | "bearish" | "vol")}
-              className="rounded-full border border-zinc-800 bg-black px-3.5 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-[#00D632] hover:text-white"
+              className="rounded-full border border-zinc-800 bg-[#0A0A0C] px-3.5 py-1.5 text-xs font-bold text-zinc-300 transition hover:border-[#00D632] hover:text-white"
             >
               {p.label}
             </button>
           ))}
         </div>
 
-        <div className="flex rounded-full border border-zinc-800 bg-black p-0.5 text-xs">
+        <div className="flex rounded-full border border-zinc-800 bg-[#0A0A0C] p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setViewMode("curve")}
-            className={`rounded-full px-3 py-1 font-semibold transition ${
+            className={`rounded-full px-3 py-1 font-bold transition ${
               viewMode === "curve" ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-300"
             }`}
           >
@@ -237,28 +252,28 @@ export function CurveTrader({
           <button
             type="button"
             onClick={() => setViewMode("payout")}
-            className={`rounded-full px-3 py-1 font-semibold transition ${
+            className={`rounded-full px-3 py-1 font-bold transition ${
               viewMode === "payout" ? "bg-zinc-800 text-[#00D632]" : "text-zinc-500 hover:text-zinc-300"
             }`}
           >
-            Payout
+            USDC Payout
           </button>
         </div>
       </div>
 
       {/* SVG Canvas */}
-      <div className="overflow-hidden rounded-2xl border border-zinc-900 bg-black p-2">
+      <div className="overflow-hidden rounded-2xl border border-zinc-900 bg-[#070709] p-2">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${W} ${H}`}
-          className="h-64 w-full select-none touch-none"
+          className="h-60 w-full select-none touch-none"
           onPointerMove={handlePointerMove}
           onPointerUp={() => setDragging(null)}
           onPointerLeave={() => setDragging(null)}
         >
           <defs>
             <linearGradient id="cashFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#00D632" stopOpacity="0.28" />
+              <stop offset="0%" stopColor="#00D632" stopOpacity="0.3" />
               <stop offset="100%" stopColor="#00D632" stopOpacity="0.0" />
             </linearGradient>
           </defs>
@@ -280,14 +295,14 @@ export function CurveTrader({
                 x2={toX(market.oracleMedian)}
                 y2={PAD_Y + plotH}
                 stroke="#ffffff"
-                strokeOpacity="0.2"
+                strokeOpacity="0.25"
                 strokeDasharray="2 4"
               />
               <text
                 x={toX(market.oracleMedian)}
                 y={PAD_Y - 6}
                 textAnchor="middle"
-                fill="#71717a"
+                fill="#a1a1aa"
                 fontSize="10"
               >
                 Spot
@@ -381,7 +396,7 @@ export function CurveTrader({
                 x={toX(val)}
                 y={H - 4}
                 textAnchor="middle"
-                fill="#52525b"
+                fill="#71717a"
                 fontSize="11"
               >
                 {fmt(val)}
@@ -391,10 +406,26 @@ export function CurveTrader({
         </svg>
       </div>
 
+      {/* Plain-English What You Gain / What You Lose */}
+      <div className="mt-4 rounded-2xl border border-zinc-900 bg-[#0A0A0C] p-4 text-xs leading-relaxed text-zinc-300">
+        You&apos;re predicting <strong className="text-white">{market.symbol}</strong> finishes near{" "}
+        <strong className="font-mono text-[#00D632]">{fmt(mu)}</strong>. If it lands there, you gain{" "}
+        <strong className="font-mono text-[#00D632]">+${netGain.toFixed(2)} USDC</strong> (total{" "}
+        <span className="font-mono text-white">${quote.peakPayout.toFixed(2)}</span>). Anywhere
+        outside{" "}
+        <span className="font-mono text-white">
+          {quote.breakEvenLow !== null && quote.breakEvenHigh !== null
+            ? `${fmt(quote.breakEvenLow)}–${fmt(quote.breakEvenHigh)}`
+            : "your range"}
+        </span>
+        , your loss is strictly capped at{" "}
+        <strong className="font-mono text-rose-400">-${quote.maxLoss.toFixed(2)} USDC</strong>.
+      </div>
+
       {/* Skew & Stake */}
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-zinc-900 bg-black p-4">
-          <div className="flex items-center justify-between text-xs font-semibold">
+        <div className="rounded-2xl border border-zinc-900 bg-[#0A0A0C] p-4">
+          <div className="flex items-center justify-between text-xs font-bold">
             <span className="text-zinc-400">Skew</span>
             <span className="font-mono text-white">
               {skew > 0 ? `+${skew.toFixed(2)}` : skew.toFixed(2)}
@@ -411,57 +442,36 @@ export function CurveTrader({
           />
         </div>
 
-        <div className="rounded-2xl border border-zinc-900 bg-black p-4">
-          <div className="flex items-center justify-between text-xs font-semibold">
-            <span className="text-zinc-400">Stake (XLM)</span>
+        <div className="rounded-2xl border border-zinc-900 bg-[#0A0A0C] p-4">
+          <div className="flex items-center justify-between text-xs font-bold">
+            <span className="text-zinc-400">Stake (USDC)</span>
             <div className="flex gap-1.5">
-              {[5, 10, 25, 100].map((preset) => (
+              {[10, 25, 50, 100].map((preset) => (
                 <button
                   key={preset}
                   type="button"
                   onClick={() => setStake(preset)}
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-black transition ${
                     stake === preset
                       ? "bg-[#00D632] text-black"
                       : "bg-zinc-900 text-zinc-400 hover:text-white"
                   }`}
                 >
-                  {preset}
+                  ${preset}
                 </button>
               ))}
             </div>
           </div>
-          <input
-            type="number"
-            min={1}
-            max={500}
-            value={stake}
-            onChange={(e) => setStake(Math.max(1, Number(e.target.value) || 1))}
-            className="mt-2 w-full bg-transparent font-mono text-2xl font-bold text-white focus:outline-none"
-          />
-        </div>
-      </div>
-
-      {/* 3 Clean Numbers */}
-      <div className="mt-4 grid grid-cols-3 gap-3 text-center">
-        <div className="rounded-2xl border border-zinc-900 bg-black p-3">
-          <div className="text-[11px] font-medium text-zinc-500">Break-Even</div>
-          <div className="mt-1 font-mono text-xs font-bold text-white">
-            {quote.breakEvenLow !== null && quote.breakEvenHigh !== null
-              ? `${fmt(quote.breakEvenLow)}–${fmt(quote.breakEvenHigh)}`
-              : "—"}
-          </div>
-        </div>
-        <div className="rounded-2xl border border-zinc-900 bg-black p-3">
-          <div className="text-[11px] font-medium text-zinc-500">Max Win</div>
-          <div className="mt-1 font-mono text-sm font-bold text-[#00D632]">
-            +{quote.peakPayout.toFixed(1)} XLM
-          </div>
-        </div>
-        <div className="rounded-2xl border border-zinc-900 bg-black p-3">
-          <div className="text-[11px] font-medium text-zinc-500">Max Loss</div>
-          <div className="mt-1 font-mono text-sm font-bold text-rose-400">
-            -{quote.maxLoss.toFixed(1)} XLM
+          <div className="mt-2 flex items-center gap-1 font-mono text-2xl font-black text-white">
+            <span className="text-zinc-500">$</span>
+            <input
+              type="number"
+              min={1}
+              max={1000}
+              value={stake}
+              onChange={(e) => setStake(Math.max(1, Number(e.target.value) || 1))}
+              className="w-full bg-transparent focus:outline-none"
+            />
           </div>
         </div>
       </div>
@@ -470,25 +480,27 @@ export function CurveTrader({
       {!isConnected ? (
         <button
           type="button"
-          onClick={onConnectBurner}
-          className="mt-5 w-full rounded-full bg-[#00D632] py-3.5 text-sm font-bold text-black transition hover:brightness-110"
+          onClick={onOpenConnect}
+          className="mt-5 w-full rounded-full bg-[#00D632] py-3.5 text-sm font-black text-black transition hover:brightness-110"
         >
-          Get Free Testnet Burner
+          Connect Wallet ($1,000 Free Test USDC)
         </button>
       ) : (
         <button
           type="button"
-          disabled={isSubmitting || market.resolved}
+          disabled={isSubmitting || market.resolved || isExpired}
           onClick={() =>
             onPlaceTrade(userCurve, stake, quote.peakPayout, quote.breakEvenLow, quote.breakEvenHigh)
           }
-          className="mt-5 w-full rounded-full bg-[#00D632] py-3.5 text-sm font-bold text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-zinc-900 disabled:text-zinc-500"
+          className="mt-5 w-full rounded-full bg-[#00D632] py-3.5 text-sm font-black text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-zinc-900 disabled:text-zinc-500"
         >
           {market.resolved
-            ? "Market Settled"
-            : isSubmitting
-              ? "Confirming on Stellar..."
-              : `Place Trade · ${stake} XLM`}
+            ? "Market Settled — Claim Below"
+            : isExpired
+              ? "Round Ended — Click Settle Above"
+              : isSubmitting
+                ? "Confirming on Stellar..."
+                : `Place Trade · $${stake} USDC`}
         </button>
       )}
     </div>

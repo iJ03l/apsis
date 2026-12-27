@@ -3,7 +3,7 @@ import { type MarketSpec, type PlacedPosition } from "./CurveTrader";
 import { ShareCardModal } from "./ShareCardModal";
 import { splitNormalPdf } from "@/lib/amm";
 
-function getPositionOutcome(pos: PlacedPosition, market?: MarketSpec) {
+export function getPositionOutcome(pos: PlacedPosition, market?: MarketSpec) {
   if (pos.claimed && pos.claimedPayout !== undefined) {
     const net = pos.claimedPayout - pos.stake;
     return {
@@ -26,10 +26,192 @@ function getPositionOutcome(pos: PlacedPosition, market?: MarketSpec) {
   return { role: "OPEN" as const, payout: pos.stake, net: 0 };
 }
 
+export function TradeHistoryCard({
+  title = "History",
+  positions,
+  markets,
+  isSettlingId,
+  isClaimingId,
+  onSettleMarket,
+  onClaimPosition,
+  onOpenMarket,
+}: {
+  title?: string;
+  positions: PlacedPosition[];
+  markets: MarketSpec[];
+  isSettlingId: number | null;
+  isClaimingId: string | null;
+  onSettleMarket: (marketId: number, symbol: string) => Promise<void>;
+  onClaimPosition: (pos: PlacedPosition) => Promise<void>;
+  onOpenMarket: (marketId: number) => void;
+}) {
+  const [filter, setFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
+  const [sharing, setSharing] = useState<{
+    pos: PlacedPosition;
+    role: "WIN" | "LOSS" | "OPEN";
+    net: number;
+  } | null>(null);
+
+  const marketById = new Map(markets.map((m) => [m.id, m]));
+  const evaluated = positions.map((p) => ({
+    pos: p,
+    market: marketById.get(p.marketId),
+    ...getPositionOutcome(p, marketById.get(p.marketId)),
+  }));
+
+  const filtered = evaluated.filter((e) => {
+    if (filter === "OPEN") return e.role === "OPEN";
+    if (filter === "CLOSED") return e.role !== "OPEN";
+    return true;
+  });
+
+  return (
+    <div className="rounded-3xl bg-black p-5 text-white shadow-xl">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-black text-white">{title}</h2>
+        <div className="flex items-center gap-1.5 text-[11px] font-bold">
+          {(["ALL", "OPEN", "CLOSED"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              className={`rounded-full px-3 py-1 transition ${
+                filter === f ? "bg-[#00D632] text-black" : "bg-zinc-900 text-zinc-400 hover:text-white"
+              }`}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="py-8 text-center text-xs font-medium text-zinc-500">
+          No {filter === "ALL" ? "" : filter.toLowerCase() + " "}trades yet.
+        </div>
+      ) : (
+        <div className="divide-y divide-zinc-900">
+          {filtered.map(({ pos, market, role, net }) => (
+            <div
+              key={pos.id}
+              className="flex flex-wrap items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  className={`w-14 rounded-full py-1 text-center text-[10px] font-black ${
+                    role === "WIN"
+                      ? "bg-[#00D632] text-black"
+                      : role === "LOSS"
+                        ? "bg-rose-500/20 text-rose-400"
+                        : "bg-zinc-900 text-zinc-400"
+                  }`}
+                >
+                  {role}
+                </span>
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenMarket(pos.marketId)}
+                    className="font-mono text-sm font-bold text-white hover:text-[#00D632]"
+                  >
+                    {pos.marketSymbol} #{pos.marketId}
+                  </button>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-xs text-zinc-500">
+                    <span>
+                      Target {pos.unit}
+                      {pos.to.mu.toFixed(pos.to.mu < 10 ? 3 : 1)}
+                    </span>
+                    <span>·</span>
+                    <span>${pos.stake} USDC</span>
+                    <span>·</span>
+                    <span>{pos.createdAt}</span>
+                    {pos.txHash && (
+                      <a
+                        href={`https://stellar.expert/explorer/testnet/tx/${pos.txHash}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-zinc-400 underline hover:text-white"
+                      >
+                        Tx ↗
+                      </a>
+                    )}
+                    {pos.claimTxHash && (
+                      <a
+                        href={`https://stellar.expert/explorer/testnet/tx/${pos.claimTxHash}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#00D632] underline"
+                      >
+                        Claim ↗
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {role !== "OPEN" && (
+                  <span
+                    className={`font-mono text-sm font-black ${
+                      net >= 0 ? "text-[#00D632]" : "text-rose-400"
+                    }`}
+                  >
+                    {net >= 0 ? `+$${net.toFixed(2)}` : `-$${Math.abs(net).toFixed(2)}`}
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setSharing({ pos, role, net })}
+                  className="rounded-full border border-zinc-800 bg-[#0A0A0C] px-3 py-1.5 text-xs font-bold text-zinc-300 hover:border-white hover:text-white"
+                >
+                  Share
+                </button>
+
+                {!market?.resolved ? (
+                  <button
+                    type="button"
+                    disabled={isSettlingId === pos.marketId}
+                    onClick={() => onSettleMarket(pos.marketId, pos.marketSymbol)}
+                    className="rounded-full border border-zinc-700 bg-[#0A0A0C] px-3.5 py-1.5 text-xs font-bold text-white transition hover:border-[#00D632] hover:text-[#00D632] disabled:opacity-50"
+                  >
+                    {isSettlingId === pos.marketId ? "Settling..." : "Settle"}
+                  </button>
+                ) : pos.claimed ? (
+                  <span className="font-mono text-xs font-bold text-zinc-500">Claimed</span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isClaimingId === pos.id}
+                    onClick={() => onClaimPosition(pos)}
+                    className="rounded-full bg-[#00D632] px-4 py-1.5 text-xs font-black text-black transition hover:brightness-110 disabled:opacity-50"
+                  >
+                    {isClaimingId === pos.id ? "Claiming..." : "Claim USDC"}
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {sharing && (
+        <ShareCardModal
+          pos={sharing.pos}
+          role={sharing.role}
+          net={sharing.net}
+          onClose={() => setSharing(null)}
+        />
+      )}
+    </div>
+  );
+}
+
 export function DashboardView({
   positions,
   markets,
-  xlmBalance,
+  usdcBalance,
   isSettlingId,
   isClaimingId,
   onSettleMarket,
@@ -38,21 +220,14 @@ export function DashboardView({
 }: {
   positions: PlacedPosition[];
   markets: MarketSpec[];
-  xlmBalance: string | null;
+  usdcBalance: string | null;
   isSettlingId: number | null;
   isClaimingId: string | null;
   onSettleMarket: (marketId: number, symbol: string) => Promise<void>;
   onClaimPosition: (pos: PlacedPosition) => Promise<void>;
   onOpenMarket: (marketId: number) => void;
 }) {
-  const [sharing, setSharing] = useState<{
-    pos: PlacedPosition;
-    role: "WIN" | "LOSS" | "OPEN";
-    net: number;
-  } | null>(null);
-
   const marketById = new Map(markets.map((m) => [m.id, m]));
-
   const evaluated = positions.map((p) => ({
     pos: p,
     market: marketById.get(p.marketId),
@@ -67,24 +242,25 @@ export function DashboardView({
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-black tracking-tight text-white">Dashboard</h1>
-        <span className="font-mono text-xs text-zinc-500">{positions.length} trades</span>
+        <h1 className="text-3xl font-black tracking-tight text-black">Dashboard</h1>
+        <span className="rounded-full bg-black px-3.5 py-1 font-mono text-xs font-bold text-[#00D632]">
+          {positions.length} trades
+        </span>
       </div>
 
-      {/* 4 Stat Tiles */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-3xl border border-zinc-900 bg-[#0A0A0C] p-5">
+        <div className="rounded-3xl bg-black p-5 text-white shadow-xl">
           <div className="text-xs font-medium text-zinc-500">Net P&amp;L</div>
           <div
             className={`mt-1.5 font-mono text-2xl font-black ${
               totalNet > 0 ? "text-[#00D632]" : totalNet < 0 ? "text-rose-400" : "text-white"
             }`}
           >
-            {totalNet >= 0 ? `+${totalNet.toFixed(2)}` : totalNet.toFixed(2)} XLM
+            {totalNet >= 0 ? `+$${totalNet.toFixed(2)}` : `-$${Math.abs(totalNet).toFixed(2)}`}
           </div>
         </div>
 
-        <div className="rounded-3xl border border-zinc-900 bg-[#0A0A0C] p-5">
+        <div className="rounded-3xl bg-black p-5 text-white shadow-xl">
           <div className="text-xs font-medium text-zinc-500">Win / Loss</div>
           <div className="mt-1.5 font-mono text-2xl font-black text-white">
             <span className="text-[#00D632]">{wins}W</span>
@@ -93,148 +269,29 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="rounded-3xl border border-zinc-900 bg-[#0A0A0C] p-5">
+        <div className="rounded-3xl bg-black p-5 text-white shadow-xl">
           <div className="text-xs font-medium text-zinc-500">Win Rate</div>
           <div className="mt-1.5 font-mono text-2xl font-black text-white">{winRate}%</div>
         </div>
 
-        <div className="rounded-3xl border border-zinc-900 bg-[#0A0A0C] p-5">
-          <div className="text-xs font-medium text-zinc-500">Wallet</div>
+        <div className="rounded-3xl bg-black p-5 text-white shadow-xl">
+          <div className="text-xs font-medium text-zinc-500">Balance</div>
           <div className="mt-1.5 font-mono text-2xl font-black text-[#00D632]">
-            {xlmBalance ? `${Number(xlmBalance).toFixed(0)} XLM` : "—"}
+            {usdcBalance ? `$${Number(usdcBalance).toFixed(2)}` : "—"}
           </div>
         </div>
       </div>
 
-      {/* History & Settlement List */}
-      <div className="rounded-3xl border border-zinc-900 bg-[#0A0A0C] p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-white">History</h2>
-          <div className="flex items-center gap-2 text-[11px] font-bold">
-            <span className="rounded-full bg-[#00D632]/15 px-2.5 py-0.5 text-[#00D632]">WIN</span>
-            <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-rose-400">LOSS</span>
-            <span className="rounded-full bg-zinc-800 px-2.5 py-0.5 text-zinc-400">OPEN</span>
-          </div>
-        </div>
-
-        {evaluated.length === 0 ? (
-          <div className="py-12 text-center text-sm text-zinc-500">No trades yet.</div>
-        ) : (
-          <div className="divide-y divide-zinc-900">
-            {evaluated.map(({ pos, market, role, net }) => (
-              <div
-                key={pos.id}
-                className="flex flex-wrap items-center justify-between gap-4 py-4 first:pt-0 last:pb-0"
-              >
-                <div className="flex items-center gap-3.5">
-                  <span
-                    className={`w-14 rounded-full py-1 text-center text-[11px] font-black ${
-                      role === "WIN"
-                        ? "bg-[#00D632] text-black"
-                        : role === "LOSS"
-                          ? "bg-rose-500/20 text-rose-400"
-                          : "bg-zinc-900 text-zinc-400"
-                    }`}
-                  >
-                    {role}
-                  </span>
-
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => onOpenMarket(pos.marketId)}
-                      className="font-mono text-sm font-bold text-white hover:text-[#00D632]"
-                    >
-                      {pos.marketSymbol} #{pos.marketId}
-                    </button>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-2.5 font-mono text-xs text-zinc-500">
-                      <span>
-                        μ {pos.unit}
-                        {pos.to.mu.toFixed(pos.to.mu < 10 ? 3 : 1)}
-                      </span>
-                      <span>·</span>
-                      <span>{pos.stake} XLM</span>
-                      <span>·</span>
-                      <span>{pos.createdAt}</span>
-                      {pos.txHash && (
-                        <a
-                          href={`https://stellar.expert/explorer/testnet/tx/${pos.txHash}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-zinc-400 underline hover:text-white"
-                        >
-                          Tx ↗
-                        </a>
-                      )}
-                      {pos.claimTxHash && (
-                        <a
-                          href={`https://stellar.expert/explorer/testnet/tx/${pos.claimTxHash}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[#00D632] underline"
-                        >
-                          Claim ↗
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2.5">
-                  {role !== "OPEN" && (
-                    <span
-                      className={`font-mono text-sm font-black ${
-                        net >= 0 ? "text-[#00D632]" : "text-rose-400"
-                      }`}
-                    >
-                      {net >= 0 ? `+${net.toFixed(2)}` : net.toFixed(2)} XLM
-                    </span>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setSharing({ pos, role, net })}
-                    className="rounded-full border border-zinc-800 bg-black px-3 py-1.5 text-xs font-bold text-zinc-300 hover:border-white hover:text-white"
-                  >
-                    Share
-                  </button>
-
-                  {!market?.resolved ? (
-                    <button
-                      type="button"
-                      disabled={isSettlingId === pos.marketId}
-                      onClick={() => onSettleMarket(pos.marketId, pos.marketSymbol)}
-                      className="rounded-full border border-zinc-700 bg-black px-3.5 py-1.5 text-xs font-bold text-white transition hover:border-[#00D632] hover:text-[#00D632] disabled:opacity-50"
-                    >
-                      {isSettlingId === pos.marketId ? "Settling..." : "Settle"}
-                    </button>
-                  ) : pos.claimed ? (
-                    <span className="font-mono text-xs font-bold text-zinc-500">Claimed</span>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={isClaimingId === pos.id}
-                      onClick={() => onClaimPosition(pos)}
-                      className="rounded-full bg-[#00D632] px-4 py-1.5 text-xs font-bold text-black transition hover:brightness-110 disabled:opacity-50"
-                    >
-                      {isClaimingId === pos.id ? "Claiming..." : "Claim"}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {sharing && (
-        <ShareCardModal
-          pos={sharing.pos}
-          role={sharing.role}
-          net={sharing.net}
-          onClose={() => setSharing(null)}
-        />
-      )}
+      <TradeHistoryCard
+        title="All Trades"
+        positions={positions}
+        markets={markets}
+        isSettlingId={isSettlingId}
+        isClaimingId={isClaimingId}
+        onSettleMarket={onSettleMarket}
+        onClaimPosition={onClaimPosition}
+        onOpenMarket={onOpenMarket}
+      />
     </div>
   );
 }

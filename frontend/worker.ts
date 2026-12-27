@@ -17,7 +17,7 @@ interface Env {
 
 const TESTNET_RPC_URL = "https://soroban-testnet.stellar.org";
 const CONTRACT_ID = "CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO";
-const XLM_SAC = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+const USDC_SAC = "CAA2VTYN2ZM6VTRXI34KKZRCJQNAITNXGA4ID2T6HRDAZMVJZ7A36JNM";
 const SCALE = 1_000_000_000;
 
 interface OracleFeed {
@@ -83,7 +83,6 @@ async function fetchLivePrices(): Promise<Record<string, PriceBundle>> {
     if (krVal && Number(krVal) > 0) feeds.push({ source: "Kraken", price: Number(krVal), ts: now });
     if (cgVal && Number(cgVal) > 0) feeds.push({ source: "CoinGecko", price: Number(cgVal), ts: now });
 
-    // Ensure at least 2 fresh feeds for the on-chain multi-oracle median circuit breaker
     if (feeds.length === 0) {
       feeds.push({ source: "Reflector-Ref", price: fallback, ts: now });
       feeds.push({ source: "Pyth-Ref", price: fallback * 1.0004, ts: now });
@@ -98,12 +97,21 @@ async function fetchLivePrices(): Promise<Record<string, PriceBundle>> {
   };
 
   const kr = kraken?.result ?? {};
+  const xlm = makeBundle("XLM", 0.12, cbXlm?.data?.amount, kr.XXLMZUSD?.c?.[0], cg?.stellar?.usd);
+  const btc = makeBundle("BTC", 96500, cbBtc?.data?.amount, kr.XXBTZUSD?.c?.[0], cg?.bitcoin?.usd);
+  const eth = makeBundle("ETH", 3450, cbEth?.data?.amount, kr.XETHZUSD?.c?.[0], cg?.ethereum?.usd);
+  const sol = makeBundle("SOL", 198, cbSol?.data?.amount, kr.SOLUSD?.c?.[0], cg?.solana?.usd);
+
   return {
-    "XLM-USD": makeBundle("XLM-USD", 0.42, cbXlm?.data?.amount, kr.XXLMZUSD?.c?.[0], cg?.stellar?.usd),
-    "XLM-5M": makeBundle("XLM-5M", 0.42, cbXlm?.data?.amount, kr.XXLMZUSD?.c?.[0], cg?.stellar?.usd),
-    "BTC-USD": makeBundle("BTC-USD", 96500, cbBtc?.data?.amount, kr.XXBTZUSD?.c?.[0], cg?.bitcoin?.usd),
-    "ETH-USD": makeBundle("ETH-USD", 3450, cbEth?.data?.amount, kr.XETHZUSD?.c?.[0], cg?.ethereum?.usd),
-    "SOL-USD": makeBundle("SOL-USD", 198, cbSol?.data?.amount, kr.SOLUSD?.c?.[0], cg?.solana?.usd),
+    "XLM-USD": { ...xlm, symbol: "XLM-USD" },
+    "XLM-5M": { ...xlm, symbol: "XLM-5M" },
+    "BTC-USD": { ...btc, symbol: "BTC-USD" },
+    "BTC-5M": { ...btc, symbol: "BTC-5M" },
+    "BTC-15M": { ...btc, symbol: "BTC-15M" },
+    "ETH-USD": { ...eth, symbol: "ETH-USD" },
+    "ETH-5M": { ...eth, symbol: "ETH-5M" },
+    "SOL-USD": { ...sol, symbol: "SOL-USD" },
+    "SOL-5M": { ...sol, symbol: "SOL-5M" },
     "FED-BPS": {
       symbol: "FED-BPS",
       median: 25,
@@ -171,7 +179,119 @@ async function submitAdminTx(
   return { txHash: sendResp.hash, returnVal };
 }
 
+async function createFastUsdcMarket(
+  secret: string,
+  symbol: string,
+  durationMin: number,
+  prices: Record<string, PriceBundle>,
+): Promise<{ marketId: number; txHash: string }> {
+  const bundle = prices[symbol] ?? prices["XLM-5M"];
+  const spot = bundle?.median || 0.12;
+  const volFrac = symbol.startsWith("BTC") ? 0.015 : symbol.startsWith("ETH") ? 0.025 : symbol.startsWith("SOL") ? 0.035 : 0.15;
+  const sigma0 = Math.max(0.015, spot * volFrac);
+  const nowMs = Date.now();
+  const endMs = nowMs + durationMin * 60_000;
+
+  const kp = Keypair.fromSecret(secret);
+  const contract = new Contract(CONTRACT_ID);
+  const op = contract.call(
+    "init_market",
+    new Address(kp.publicKey()).toScVal(),
+    new Address(USDC_SAC).toScVal(),
+    nativeToScVal(symbol, { type: "string" }),
+    nativeToScVal(BigInt(Math.round(spot * SCALE)), { type: "i128" }),
+    nativeToScVal(BigInt(Math.round(sigma0 * SCALE)), { type: "i128" }),
+    nativeToScVal(0n, { type: "i128" }),
+    nativeToScVal(80_000_000_000n, { type: "i128" }),
+    nativeToScVal(50_000_000_000n, { type: "i128" }), // 5,000 Test USDC backing
+    nativeToScVal(1_250_000_000n, { type: "i128" }),
+    nativeToScVal(3_000_000n, { type: "i128" }),
+    nativeToScVal(BigInt(nowMs), { type: "u64" }),
+    nativeToScVal(BigInt(endMs), { type: "u64" }),
+    nativeToScVal(30_000n, { type: "u64" }),
+  );
+  const { txHash, returnVal } = await submitAdminTx(secret, op);
+  return { marketId: Number(returnVal ?? 0), txHash };
+}
+
+async function resolveMarketOnChain(
+  secret: string,
+  marketId: number,
+  symbol: string,
+  prices: Record<string, PriceBundle>,
+  overridePrice?: number,
+): Promise<{ txHash: string; outcome: number }> {
+  const bundle = prices[symbol] ?? prices["XLM-5M"];
+  const nowMs = Date.now();
+  const reportsScVal = xdr.ScVal.scvVec(
+    bundle.sources.slice(0, 3).map((s, idx) =>
+      buildOracleReportScVal(
+        idx + 1,
+        overridePrice ? overridePrice * (1 + idx * 0.0002) : s.price,
+        nowMs,
+      ),
+    ),
+  );
+  const kp = Keypair.fromSecret(secret);
+  const contract = new Contract(CONTRACT_ID);
+  const op = contract.call(
+    "resolve",
+    new Address(kp.publicKey()).toScVal(),
+    nativeToScVal(BigInt(marketId), { type: "u64" }),
+    reportsScVal,
+  );
+  const { txHash } = await submitAdminTx(secret, op);
+  return { txHash, outcome: overridePrice ?? bundle.median };
+}
+
 export default {
+  async scheduled(_event: unknown, env: Env): Promise<void> {
+    if (!env.DEPLOYER_SECRET) return;
+    try {
+      const prices = await fetchLivePrices();
+      const server = new rpc.Server(TESTNET_RPC_URL);
+      const kp = Keypair.fromSecret(env.DEPLOYER_SECRET);
+      const account = await server.getAccount(kp.publicKey());
+      const contract = new Contract(CONTRACT_ID);
+
+      // Read market count
+      const countTx = new TransactionBuilder(account, {
+        fee: "100",
+        networkPassphrase: Networks.TESTNET,
+      })
+        .addOperation(contract.call("get_market_count"))
+        .setTimeout(30)
+        .build();
+      const simCount = await server.simulateTransaction(countTx);
+      if (rpc.Api.isSimulationError(simCount) || !simCount.result) return;
+      const count = Number(scValToNative(simCount.result.retval));
+
+      const nowMs = Date.now();
+      const checkStart = Math.max(1, count - 8);
+      for (let id = checkStart; id <= count; id++) {
+        const readTx = new TransactionBuilder(account, {
+          fee: "100",
+          networkPassphrase: Networks.TESTNET,
+        })
+          .addOperation(contract.call("get_market", nativeToScVal(BigInt(id), { type: "u64" })))
+          .setTimeout(30)
+          .build();
+        const simM = await server.simulateTransaction(readTx);
+        if (rpc.Api.isSimulationError(simM) || !simM.result) continue;
+        const m: any = scValToNative(simM.result.retval);
+        const sym = String(m.symbol);
+        const endTs = Number(m.end_ts_ms);
+        if (!m.resolved && nowMs >= endTs && (sym.endsWith("-5M") || sym.endsWith("-15M"))) {
+          await resolveMarketOnChain(env.DEPLOYER_SECRET, id, sym, prices);
+          const dur = sym.endsWith("-15M") ? 15 : 5;
+          await createFastUsdcMarket(env.DEPLOYER_SECRET, sym, dur, prices);
+        }
+      }
+    } catch {
+      // Cron best-effort
+    }
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
@@ -179,47 +299,59 @@ export default {
       const prices = await fetchLivePrices();
       return Response.json(
         { ok: true, updatedAt: Date.now(), prices },
-        { headers: { "Cache-Control": "public, max-age=10" } },
+        { headers: { "Cache-Control": "public, max-age=8" } },
       );
     }
 
-    if (url.pathname === "/api/resolve" && request.method === "POST") {
+    if (url.pathname === "/api/faucet" && request.method === "POST") {
       if (!env.DEPLOYER_SECRET) {
-        return Response.json(
-          { ok: false, error: "DEPLOYER_SECRET not configured on Worker" },
-          { status: 500 },
-        );
+        return Response.json({ ok: false, error: "DEPLOYER_SECRET not set" }, { status: 500 });
       }
       try {
-        const body = (await request.json()) as { marketId: number; symbol?: string; overridePrice?: number };
-        const prices = await fetchLivePrices();
-        const bundle = prices[body.symbol ?? "XLM-5M"] ?? prices["XLM-USD"];
-        const nowMs = Date.now();
-
-        const reportsScVal = xdr.ScVal.scvVec(
-          bundle.sources.slice(0, 3).map((s, idx) =>
-            buildOracleReportScVal(
-              idx + 1,
-              body.overridePrice ? body.overridePrice * (1 + idx * 0.0002) : s.price,
-              nowMs,
-            ),
-          ),
-        );
-
+        const body = (await request.json()) as { address: string; amount?: number };
+        const amountUsdc = Math.min(2000, Math.max(100, body.amount ?? 1000));
         const kp = Keypair.fromSecret(env.DEPLOYER_SECRET);
-        const contract = new Contract(CONTRACT_ID);
-        const op = contract.call(
-          "resolve",
+        const usdc = new Contract(USDC_SAC);
+        const op = usdc.call(
+          "transfer",
           new Address(kp.publicKey()).toScVal(),
-          nativeToScVal(BigInt(body.marketId), { type: "u64" }),
-          reportsScVal,
+          new Address(body.address).toScVal(),
+          nativeToScVal(BigInt(Math.round(amountUsdc * 10_000_000)), { type: "i128" }),
         );
         const { txHash } = await submitAdminTx(env.DEPLOYER_SECRET, op);
         return Response.json({
           ok: true,
+          amountUsdc,
           txHash,
           explorerUrl: `https://stellar.expert/explorer/testnet/tx/${txHash}`,
-          outcome: body.overridePrice ?? bundle.median,
+        });
+      } catch (e) {
+        return Response.json(
+          { ok: false, error: e instanceof Error ? e.message : String(e) },
+          { status: 500 },
+        );
+      }
+    }
+
+    if (url.pathname === "/api/resolve" && request.method === "POST") {
+      if (!env.DEPLOYER_SECRET) {
+        return Response.json({ ok: false, error: "DEPLOYER_SECRET not set" }, { status: 500 });
+      }
+      try {
+        const body = (await request.json()) as { marketId: number; symbol?: string; overridePrice?: number };
+        const prices = await fetchLivePrices();
+        const { txHash, outcome } = await resolveMarketOnChain(
+          env.DEPLOYER_SECRET,
+          body.marketId,
+          body.symbol ?? "BTC-5M",
+          prices,
+          body.overridePrice,
+        );
+        return Response.json({
+          ok: true,
+          txHash,
+          explorerUrl: `https://stellar.expert/explorer/testnet/tx/${txHash}`,
+          outcome,
         });
       } catch (e) {
         return Response.json(
@@ -231,40 +363,26 @@ export default {
 
     if (url.pathname === "/api/roll-fast-market" && request.method === "POST") {
       if (!env.DEPLOYER_SECRET) {
-        return Response.json(
-          { ok: false, error: "DEPLOYER_SECRET not configured on Worker" },
-          { status: 500 },
-        );
+        return Response.json({ ok: false, error: "DEPLOYER_SECRET not set" }, { status: 500 });
       }
       try {
+        const body = (await request.json().catch(() => ({}))) as {
+          symbol?: string;
+          durationMin?: number;
+        };
+        const symbol = body.symbol ?? "BTC-5M";
+        const durationMin = body.durationMin ?? (symbol.endsWith("-15M") ? 15 : 5);
         const prices = await fetchLivePrices();
-        const xlmPrice = prices["XLM-USD"]?.median || 0.12;
-        const sigma0 = Math.max(0.015, xlmPrice * 0.15);
-        const nowMs = Date.now();
-        const endMs = nowMs + 3_600_000; // 1h window (can be settled early in demo)
-
-        const kp = Keypair.fromSecret(env.DEPLOYER_SECRET);
-        const contract = new Contract(CONTRACT_ID);
-        const op = contract.call(
-          "init_market",
-          new Address(kp.publicKey()).toScVal(),
-          new Address(XLM_SAC).toScVal(),
-          nativeToScVal("XLM-5M", { type: "string" }),
-          nativeToScVal(BigInt(Math.round(xlmPrice * SCALE)), { type: "i128" }),
-          nativeToScVal(BigInt(Math.round(sigma0 * SCALE)), { type: "i128" }),
-          nativeToScVal(0n, { type: "i128" }),
-          nativeToScVal(40_000_000_000n, { type: "i128" }),
-          nativeToScVal(2_000_000_000n, { type: "i128" }), // 200 XLM backing
-          nativeToScVal(1_250_000_000n, { type: "i128" }),
-          nativeToScVal(3_000_000n, { type: "i128" }),
-          nativeToScVal(BigInt(nowMs), { type: "u64" }),
-          nativeToScVal(BigInt(endMs), { type: "u64" }),
-          nativeToScVal(10_000n, { type: "u64" }),
+        const { marketId, txHash } = await createFastUsdcMarket(
+          env.DEPLOYER_SECRET,
+          symbol,
+          durationMin,
+          prices,
         );
-        const { txHash, returnVal } = await submitAdminTx(env.DEPLOYER_SECRET, op);
         return Response.json({
           ok: true,
-          marketId: Number(returnVal ?? 0),
+          marketId,
+          symbol,
           txHash,
           explorerUrl: `https://stellar.expert/explorer/testnet/tx/${txHash}`,
         });
