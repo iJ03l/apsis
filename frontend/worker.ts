@@ -338,14 +338,42 @@ export default {
         return Response.json({ ok: false, error: "DEPLOYER_SECRET not set" }, { status: 500 });
       }
       try {
-        const body = (await request.json()) as { marketId: number; symbol?: string; overridePrice?: number };
+        const body = (await request.json()) as { marketId: number; symbol?: string };
+        // Enforce on-chain expiry before settling so live markets cannot be settled early
+        const server = new rpc.Server(TESTNET_RPC_URL);
+        const kp = Keypair.fromSecret(env.DEPLOYER_SECRET);
+        const account = await server.getAccount(kp.publicKey());
+        const contract = new Contract(CONTRACT_ID);
+        const readTx = new TransactionBuilder(account, {
+          fee: "100",
+          networkPassphrase: Networks.TESTNET,
+        })
+          .addOperation(
+            contract.call("get_market", nativeToScVal(BigInt(body.marketId), { type: "u64" })),
+          )
+          .setTimeout(30)
+          .build();
+        const sim = await server.simulateTransaction(readTx);
+        if (rpc.Api.isSimulationError(sim) || !sim.result) {
+          return Response.json({ ok: false, error: "Market not found" }, { status: 404 });
+        }
+        const m: any = scValToNative(sim.result.retval);
+        if (m.resolved) {
+          return Response.json({ ok: false, error: "Market already resolved" }, { status: 400 });
+        }
+        if (Date.now() < Number(m.end_ts_ms)) {
+          return Response.json(
+            { ok: false, error: "Market is still live — auto-settles at expiry via 3-Oracle Cron." },
+            { status: 400 },
+          );
+        }
+
         const prices = await fetchLivePrices();
         const { txHash, outcome } = await resolveMarketOnChain(
           env.DEPLOYER_SECRET,
           body.marketId,
-          body.symbol ?? "BTC-5M",
+          String(m.symbol || body.symbol || "BTC-5M"),
           prices,
-          body.overridePrice,
         );
         return Response.json({
           ok: true,

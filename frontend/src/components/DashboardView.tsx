@@ -170,14 +170,20 @@ export function TradeHistoryCard({
                 </button>
 
                 {!market?.resolved ? (
-                  <button
-                    type="button"
-                    disabled={isSettlingId === pos.marketId}
-                    onClick={() => onSettleMarket(pos.marketId, pos.marketSymbol)}
-                    className="rounded-full border border-zinc-700 bg-[#0A0A0C] px-3.5 py-1.5 text-xs font-bold text-white transition hover:border-[#00D632] hover:text-[#00D632] disabled:opacity-50"
-                  >
-                    {isSettlingId === pos.marketId ? "Settling..." : "Settle"}
-                  </button>
+                  market && Date.now() >= market.endTsMs ? (
+                    <button
+                      type="button"
+                      disabled={isSettlingId === pos.marketId}
+                      onClick={() => onSettleMarket(pos.marketId, pos.marketSymbol)}
+                      className="rounded-full bg-[#00D632] px-3.5 py-1.5 text-xs font-black text-black transition hover:brightness-110 disabled:opacity-50"
+                    >
+                      {isSettlingId === pos.marketId ? "Finalizing..." : "Finalize"}
+                    </button>
+                  ) : (
+                    <span className="font-mono text-[11px] font-semibold text-zinc-500">
+                      Auto-settles
+                    </span>
+                  )
                 ) : pos.claimed ? (
                   <span className="font-mono text-xs font-bold text-zinc-500">Claimed</span>
                 ) : (
@@ -242,8 +248,8 @@ export function DashboardView({
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-black tracking-tight text-black">Dashboard</h1>
-        <span className="rounded-full bg-black px-3.5 py-1 font-mono text-xs font-bold text-[#00D632]">
+        <h1 className="text-3xl font-black tracking-tight text-white">Dashboard</h1>
+        <span className="rounded-full border border-zinc-800 bg-[#0C0D10] px-3.5 py-1 font-mono text-xs font-bold text-[#00D632]">
           {positions.length} trades
         </span>
       </div>

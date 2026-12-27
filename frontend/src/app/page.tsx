@@ -381,9 +381,9 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#00D632] text-black">
-      {/* Cash App Emerald Navbar */}
-      <header className="sticky top-0 z-30 border-b border-black/10 bg-[#00D632]/95 backdrop-blur">
+    <div className="min-h-screen text-white">
+      {/* Minimal Cash App Dark Field Navbar */}
+      <header className="sticky top-0 z-30 border-b border-zinc-900/90 bg-[#050507]/85 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5">
           <div className="flex items-center gap-6">
             <button
@@ -391,10 +391,8 @@ export default function HomePage() {
               onClick={() => navigate("/")}
               className="flex items-center gap-2.5"
             >
-              <div className="rounded-2xl bg-black p-1">
-                <ApsisLogo className="h-7 w-7" />
-              </div>
-              <span className="text-xl font-black tracking-tight text-black">Apsis</span>
+              <ApsisLogo className="h-8 w-8" />
+              <span className="text-xl font-black tracking-tight text-white">Apsis</span>
             </button>
 
             <nav className="flex items-center gap-1 text-xs font-black">
@@ -403,8 +401,8 @@ export default function HomePage() {
                 onClick={() => navigate("/")}
                 className={`rounded-full px-3.5 py-1.5 transition ${
                   route.page === "landing" || route.page === "market"
-                    ? "bg-black text-white"
-                    : "text-black/70 hover:bg-black/10 hover:text-black"
+                    ? "bg-zinc-900 text-white"
+                    : "text-zinc-500 hover:text-white"
                 }`}
               >
                 Markets
@@ -414,8 +412,8 @@ export default function HomePage() {
                 onClick={() => navigate("/dashboard")}
                 className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 transition ${
                   route.page === "dashboard"
-                    ? "bg-black text-white"
-                    : "text-black/70 hover:bg-black/10 hover:text-black"
+                    ? "bg-zinc-900 text-white"
+                    : "text-zinc-500 hover:text-white"
                 }`}
               >
                 Dashboard
@@ -435,11 +433,11 @@ export default function HomePage() {
                   type="button"
                   disabled={isFunding}
                   onClick={claimUsdcFaucet}
-                  className="hidden rounded-full bg-black/15 px-3 py-1.5 text-xs font-black text-black hover:bg-black/25 sm:inline-block"
+                  className="hidden rounded-full border border-zinc-800 bg-[#0C0D10] px-3 py-1.5 text-xs font-bold text-zinc-300 hover:border-[#00D632] hover:text-[#00D632] sm:inline-block"
                 >
                   {isFunding ? "..." : "+$1k USDC"}
                 </button>
-                <div className="flex items-center gap-2 rounded-full bg-black px-3.5 py-1.5 text-xs font-bold text-white">
+                <div className="flex items-center gap-2 rounded-full border border-zinc-800 bg-[#0C0D10] px-3.5 py-1.5 text-xs font-bold text-white">
                   <span className="h-2 w-2 rounded-full bg-[#00D632]" />
                   <span className="font-mono text-[#00D632]">
                     ${usdcBalance ? Number(usdcBalance).toFixed(0) : "0"} USDC
@@ -460,7 +458,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={() => setShowWalletModal(true)}
-                className="rounded-full bg-black px-4 py-2 text-xs font-black text-white transition hover:bg-zinc-900"
+                className="rounded-full bg-[#00D632] px-4 py-2 text-xs font-black text-black transition hover:brightness-110"
               >
                 Connect Wallet
               </button>
@@ -471,14 +469,16 @@ export default function HomePage() {
 
       <main className="mx-auto max-w-5xl px-4 py-6 pb-16">
         {error && (
-          <div className="mb-4 rounded-2xl bg-black px-4 py-3 text-xs font-bold text-rose-400">
+          <div className="mb-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-bold text-rose-300">
             {error}
           </div>
         )}
         {toast && (
           <div
-            className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-black px-4 py-3 text-xs font-bold ${
-              toast.kind === "err" ? "text-rose-400" : "text-[#00D632]"
+            className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-xs font-bold ${
+              toast.kind === "err"
+                ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                : "border-[#00D632]/40 bg-[#00D632]/10 text-[#00D632]"
             }`}
           >
             <span>{toast.msg}</span>
@@ -514,16 +514,16 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => navigate("/")}
-                  className="rounded-full bg-black px-3.5 py-1.5 text-xs font-black text-white hover:bg-zinc-900"
+                  className="rounded-full border border-zinc-800 bg-[#0C0D10] px-3.5 py-1.5 text-xs font-bold text-zinc-300 hover:border-white hover:text-white"
                 >
                   ← Markets
                 </button>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h1 className="font-mono text-2xl font-black text-black">
+                    <h1 className="font-mono text-2xl font-black text-white">
                       {activeMarket.symbol}
                     </h1>
-                    <span className="rounded-full bg-black px-2.5 py-0.5 font-mono text-[11px] font-black text-[#00D632]">
+                    <span className="rounded-full border border-zinc-800 bg-[#0C0D10] px-2.5 py-0.5 font-mono text-[11px] font-black text-[#00D632]">
                       {
                         formatCountdown(
                           activeMarket.endTsMs,
@@ -538,19 +538,19 @@ export default function HomePage() {
 
               <div className="flex items-center gap-3">
                 <div className="text-right">
-                  <div className="text-[10px] font-black uppercase text-black/60">Live Spot</div>
-                  <div className="font-mono text-xl font-black text-black">
+                  <div className="text-[10px] font-bold uppercase text-zinc-500">Live Spot</div>
+                  <div className="font-mono text-xl font-black text-white">
                     {fmtSpot(activeMarket)}
                   </div>
                 </div>
-                {!activeMarket.resolved && (
+                {!activeMarket.resolved && Date.now() >= activeMarket.endTsMs && (
                   <button
                     type="button"
                     disabled={isSettlingId === activeMarket.id}
                     onClick={() => handleSettleMarket(activeMarket.id, activeMarket.symbol)}
-                    className="rounded-full bg-black px-4 py-2 text-xs font-black text-[#00D632] hover:bg-zinc-900 disabled:opacity-50"
+                    className="rounded-full bg-[#00D632] px-4 py-2 text-xs font-black text-black hover:brightness-110 disabled:opacity-50"
                   >
-                    {isSettlingId === activeMarket.id ? "Settling..." : "Settle Now"}
+                    {isSettlingId === activeMarket.id ? "Finalizing..." : "Finalize Expired"}
                   </button>
                 )}
               </div>

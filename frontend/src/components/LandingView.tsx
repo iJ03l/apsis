@@ -84,16 +84,16 @@ export function LandingView({
 
   return (
     <div className="space-y-8">
-      {/* Full Emerald Field Hero */}
-      <section className="pt-8 pb-2 text-center sm:pt-12">
-        <div className="mx-auto inline-flex items-center gap-2 rounded-full bg-black px-4 py-1.5 text-xs font-bold text-[#00D632]">
+      {/* Plain Dark Field Hero */}
+      <section className="pt-10 pb-2 text-center sm:pt-14">
+        <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-[#0C0D10] px-4 py-1.5 text-xs font-bold text-[#00D632]">
           <span className="h-2 w-2 rounded-full bg-[#00D632]" />
-          5-Min USDC Markets · Auto-Settled by 3-Oracle Relay
+          5-Min USDC Markets · Auto-Settled by 3-Oracle Cron
         </div>
-        <h1 className="mt-5 text-5xl font-black tracking-tight text-black sm:text-7xl">
+        <h1 className="mt-5 text-5xl font-black tracking-tight text-white sm:text-7xl">
           Trade the curve.
         </h1>
-        <p className="mx-auto mt-3 max-w-md text-base font-bold text-black/75">
+        <p className="mx-auto mt-3 max-w-md text-base font-medium text-zinc-400">
           Pick a market. Shape your price range in USDC. Win when spot lands in your curve.
         </p>
       </section>
@@ -108,8 +108,8 @@ export function LandingView({
               onClick={() => onFilterChange(cat)}
               className={`rounded-full px-4 py-1.5 text-xs font-black transition ${
                 filter === cat
-                  ? "bg-black text-white"
-                  : "bg-black/15 text-black hover:bg-black/25"
+                  ? "bg-white text-black"
+                  : "border border-zinc-800 bg-[#0C0D10] text-zinc-400 hover:text-white"
               }`}
             >
               {cat}
@@ -124,7 +124,7 @@ export function LandingView({
               type="button"
               disabled={isRolling}
               onClick={() => onRollMarket(sym)}
-              className="rounded-full bg-black px-3 py-1.5 text-[11px] font-bold text-[#00D632] transition hover:bg-zinc-900 disabled:opacity-50"
+              className="rounded-full border border-zinc-800 bg-[#0C0D10] px-3 py-1.5 text-[11px] font-bold text-[#00D632] transition hover:border-[#00D632] disabled:opacity-50"
             >
               + {sym}
             </button>
@@ -141,7 +141,7 @@ export function LandingView({
               key={m.id}
               type="button"
               onClick={() => onSelectMarket(m.id)}
-              className="group flex flex-col justify-between rounded-3xl bg-black p-5 text-left text-white shadow-xl transition hover:-translate-y-0.5 hover:ring-2 hover:ring-white"
+              className="group flex flex-col justify-between rounded-3xl border border-zinc-800/80 bg-[#0C0D10]/95 p-5 text-left text-white shadow-xl transition hover:-translate-y-0.5 hover:border-[#00D632]/70"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
