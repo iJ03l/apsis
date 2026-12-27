@@ -25,6 +25,9 @@ Apsis is a continuous **Split-Normal (skewed Gaussian) distribution prediction m
 | `init_market` #1 (`XLM-USD`, 500 XLM backing) | [`2391ce32...2b106`](https://stellar.expert/explorer/testnet/tx/2391ce3251a87e3291aa201ec7d310dfbd28891667f55298e5323ae2fac2b106) |
 | `init_market` #2 (`BTC-USD`, 500 XLM backing) | [`9138a703...6f852`](https://stellar.expert/explorer/testnet/tx/9138a703f8c8c3091e1593974b613c38301ebf86b0800ba177ab4e7e8586f852) |
 | `init_market` #3 (`SOL-USD`, 500 XLM backing) | [`d35188bf...bf6a6`](https://stellar.expert/explorer/testnet/tx/d35188bf9de90e4e06c8e677ca577b1a3adf4d5a569663e033d4266f362bf6a6) |
+| `init_market` #4 (`ETH-USD`, 500 XLM backing) | [`1dfb4a68...521da`](https://stellar.expert/explorer/testnet/tx/1dfb4a68aacc71972513f0fd7843668a98e6d778c6f605794c8b0b82740521da) |
+| `init_market` #5 (`FED-BPS`, 500 XLM backing) | [`102223e2...4b9b6b`](https://stellar.expert/explorer/testnet/tx/102223e22bdafe25c578c6d8e560407402713efdacfec2a65ff95770904b9b6b) |
+| `init_market` #6 (`XLM-5M` Fast Round, 300 XLM backing) | [`887ed005...3d8b26`](https://stellar.expert/explorer/testnet/tx/887ed00567858c22429f519710dc6f4904ef71ce573047f7b1cf257e7b3d8b26) |
 | `trade_sized` (Market #1, 10 XLM + 0.3% fee, 64-pt cert) | [`d954bdb5...13df86`](https://stellar.expert/explorer/testnet/tx/d954bdb5826d9c608629d8f6f8e5acca9d410e4efd84b952b188eb024013df86) |
 
 ---
