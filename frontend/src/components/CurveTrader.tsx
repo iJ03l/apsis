@@ -77,12 +77,12 @@ export function CurveTrader({
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   React.useEffect(() => {
-    const span = market.maxPrice - market.minPrice;
-    const d = market.maxPrice < 10 ? 3 : 1;
-    const defaultMu = Math.min(market.maxPrice - span * 0.1, market.marketCurve.mu + span * 0.06);
-    setMu(Number(defaultMu.toFixed(d)));
-    setSigma(Number(Math.max(0.015, market.marketCurve.sigma * 0.85).toFixed(d)));
-    setSkew(0.15);
+    const d = market.maxPrice < 10 ? 3 : market.maxPrice < 500 ? 2 : 1;
+    // Default to a sharp, slightly higher-conviction curve right around live spot so user immediately sees a clean green WIN zone!
+    const defaultMu = market.oracleMedian + market.marketCurve.sigma * 0.35;
+    setMu(Number(Math.min(market.maxPrice, Math.max(market.minPrice, defaultMu)).toFixed(d)));
+    setSigma(Number(Math.max(0.015, market.marketCurve.sigma * 0.72).toFixed(d)));
+    setSkew(0.1);
   }, [market.id]);
 
   const userCurve: CurveParams = useMemo(() => ({ mu, sigma, skew }), [mu, sigma, skew]);
@@ -93,7 +93,7 @@ export function CurveTrader({
   );
 
   const fmt = (v: number) => {
-    const decimals = market.maxPrice < 10 ? 3 : market.maxPrice < 500 ? 1 : 0;
+    const decimals = market.maxPrice < 10 ? 3 : market.maxPrice < 500 ? 2 : 0;
     return `${market.unit}${v.toLocaleString(undefined, {
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
@@ -101,26 +101,25 @@ export function CurveTrader({
   };
 
   const applyPreset = (preset: "bullish" | "pin" | "bearish" | "vol") => {
-    const span = market.maxPrice - market.minPrice;
-    const baseMu = market.marketCurve.mu;
+    const baseMu = market.oracleMedian;
     const baseSig = market.marketCurve.sigma;
-    const d = market.maxPrice < 10 ? 3 : 1;
+    const d = market.maxPrice < 10 ? 3 : market.maxPrice < 500 ? 2 : 1;
     if (preset === "bullish") {
-      setMu(Number(Math.min(market.maxPrice - span * 0.1, baseMu + span * 0.1).toFixed(d)));
-      setSigma(Number(Math.max(0.015, baseSig * 0.85).toFixed(d)));
-      setSkew(0.25);
+      setMu(Number(Math.min(market.maxPrice, baseMu + baseSig * 0.55).toFixed(d)));
+      setSigma(Number(Math.max(0.015, baseSig * 0.75).toFixed(d)));
+      setSkew(0.2);
     } else if (preset === "pin") {
       setMu(Number(baseMu.toFixed(d)));
-      setSigma(Number(Math.max(0.015, Math.max(span * 0.04, baseSig * 0.55)).toFixed(d)));
+      setSigma(Number(Math.max(0.015, baseSig * 0.62).toFixed(d)));
       setSkew(0);
     } else if (preset === "bearish") {
-      setMu(Number(Math.max(market.minPrice + span * 0.1, baseMu - span * 0.1).toFixed(d)));
-      setSigma(Number(Math.max(0.015, baseSig * 0.9).toFixed(d)));
-      setSkew(-0.25);
+      setMu(Number(Math.max(market.minPrice, baseMu - baseSig * 0.55).toFixed(d)));
+      setSigma(Number(Math.max(0.015, baseSig * 0.75).toFixed(d)));
+      setSkew(-0.2);
     } else {
       setMu(Number(baseMu.toFixed(d)));
-      setSigma(Number(Math.min(span * 0.3, Math.max(0.015, baseSig * 1.45)).toFixed(d)));
-      setSkew(0.05);
+      setSigma(Number(Math.max(0.015, baseSig * 1.35).toFixed(d)));
+      setSkew(0);
     }
   };
 
@@ -138,8 +137,8 @@ export function CurveTrader({
     return market.minPrice + t * (market.maxPrice - market.minPrice);
   };
 
-  const { marketPath, userPath, areaPath, payoutPath, zeroY, maxY } = useMemo(() => {
-    const samples = 120;
+  const { marketPath, userPath, winAreaPath, payoutPath, zeroY, maxY } = useMemo(() => {
+    const samples = 140;
     const xs: number[] = [];
     const mVals: number[] = [];
     const uVals: number[] = [];
@@ -170,14 +169,33 @@ export function CurveTrader({
       (x, i) => `${i === 0 ? "M" : "L"}${toX(x).toFixed(1)},${toPayY(payouts[i]).toFixed(1)}`,
     );
 
-    const area =
-      `${uPts.join(" ")} L${toX(xs[xs.length - 1]).toFixed(1)},${(PAD_Y + plotH).toFixed(1)} ` +
-      `L${toX(xs[0]).toFixed(1)},${(PAD_Y + plotH).toFixed(1)} Z`;
+    // Shade ONLY the exact WIN region where user curve u(x) > pool curve m(x)
+    const winSegments: string[] = [];
+    let segStart = -1;
+    for (let i = 0; i <= samples; i++) {
+      const isWin = uVals[i] > mVals[i];
+      if (isWin && segStart === -1) segStart = i;
+      if ((!isWin || i === samples) && segStart !== -1) {
+        const end = isWin ? i : i - 1;
+        if (end > segStart) {
+          const topPts = [];
+          const botPts = [];
+          for (let j = segStart; j <= end; j++) {
+            topPts.push(`${j === segStart ? "M" : "L"}${toX(xs[j]).toFixed(1)},${toY(uVals[j]).toFixed(1)}`);
+          }
+          for (let j = end; j >= segStart; j--) {
+            botPts.push(`L${toX(xs[j]).toFixed(1)},${toY(mVals[j]).toFixed(1)}`);
+          }
+          winSegments.push(`${topPts.join(" ")} ${botPts.join(" ")} Z`);
+        }
+        segStart = -1;
+      }
+    }
 
     return {
       marketPath: mPts.join(" "),
       userPath: uPts.join(" "),
-      areaPath: area,
+      winAreaPath: winSegments.join(" "),
       payoutPath: pPts.join(" "),
       zeroY: toPayY(stake),
       maxY: peakPdf * 1.15,
@@ -316,11 +334,11 @@ export function CurveTrader({
               <path
                 d={marketPath}
                 fill="none"
-                stroke="#3f3f46"
+                stroke="#52525b"
                 strokeWidth="2"
                 strokeDasharray="5 5"
               />
-              <path d={areaPath} fill="url(#cashFill)" />
+              {winAreaPath && <path d={winAreaPath} fill="url(#cashFill)" />}
               <path d={userPath} fill="none" stroke="#00D632" strokeWidth="3.2" strokeLinecap="round" />
 
               <g

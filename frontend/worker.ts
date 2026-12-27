@@ -187,7 +187,16 @@ async function createFastUsdcMarket(
 ): Promise<{ marketId: number; txHash: string }> {
   const bundle = prices[symbol] ?? prices["XLM-5M"];
   const spot = bundle?.median || 0.12;
-  const volFrac = symbol.startsWith("BTC") ? 0.015 : symbol.startsWith("ETH") ? 0.025 : symbol.startsWith("SOL") ? 0.035 : 0.15;
+  const volFrac =
+    symbol === "BTC-5M"
+      ? 0.0025
+      : symbol === "BTC-15M"
+        ? 0.0045
+        : symbol === "ETH-5M"
+          ? 0.0035
+          : symbol === "SOL-5M"
+            ? 0.005
+            : 0.14;
   const sigma0 = Math.max(0.015, spot * volFrac);
   // Scale k0 to sigma0 * sqrt(2*pi) * backing (5,000 USDC) so peak depth is invariant to asset price
   const k0Scaled = BigInt(Math.max(10_000_000_000, Math.round(5000 * 2.506628 * sigma0 * SCALE)));

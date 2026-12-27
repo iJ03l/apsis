@@ -44,7 +44,7 @@ const BASE_METADATA: Record<
     category: "5m",
     unit: "$",
     yieldApy: "5.1% APY",
-    rangeHalf: 3500,
+    rangeHalf: 500,
   },
   "SOL-5M": {
     title: "SOL / USD (5m)",
@@ -52,7 +52,7 @@ const BASE_METADATA: Record<
     category: "5m",
     unit: "$",
     yieldApy: "4.8% APY",
-    rangeHalf: 18,
+    rangeHalf: 1.5,
   },
   "XLM-5M": {
     title: "XLM / USD (5m)",
@@ -60,7 +60,7 @@ const BASE_METADATA: Record<
     category: "5m",
     unit: "$",
     yieldApy: "5.2% APY",
-    rangeHalf: 0.06,
+    rangeHalf: 0.05,
   },
   "ETH-5M": {
     title: "ETH / USD (5m)",
@@ -68,7 +68,7 @@ const BASE_METADATA: Record<
     category: "5m",
     unit: "$",
     yieldApy: "4.9% APY",
-    rangeHalf: 280,
+    rangeHalf: 24,
   },
   "BTC-15M": {
     title: "BTC / USD (15m)",
@@ -76,7 +76,7 @@ const BASE_METADATA: Record<
     category: "15m",
     unit: "$",
     yieldApy: "5.1% APY",
-    rangeHalf: 5500,
+    rangeHalf: 950,
   },
   "FED-BPS": {
     title: "FOMC Rate Cut",
