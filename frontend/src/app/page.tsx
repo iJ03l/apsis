@@ -417,11 +417,17 @@ export default function HomePage() {
                 }`}
               >
                 Dashboard
-                {positions.length > 0 && (
-                  <span className="rounded-full bg-[#00D632] px-1.5 text-[10px] font-black text-black">
-                    {positions.length}
-                  </span>
-                )}
+                {(() => {
+                  const openCount = positions.filter((p) => {
+                    const m = markets.find((mk) => mk.id === p.marketId);
+                    return !p.claimed && !m?.resolved;
+                  }).length;
+                  return openCount > 0 ? (
+                    <span className="rounded-full bg-[#00D632] px-1.5 text-[10px] font-black text-black">
+                      {openCount}
+                    </span>
+                  ) : null;
+                })()}
               </button>
             </nav>
           </div>
