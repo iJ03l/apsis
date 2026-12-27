@@ -497,7 +497,7 @@ export function CurveTrader({
           {market.resolved
             ? "Market Settled — Claim Below"
             : isExpired
-              ? "Round Ended — Click Settle Above"
+              ? "Round Ended — Settling via 3-Oracle Cron…"
               : isSubmitting
                 ? "Confirming on Stellar..."
                 : `Place Trade · $${stake} USDC`}

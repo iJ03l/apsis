@@ -544,14 +544,9 @@ export default function HomePage() {
                   </div>
                 </div>
                 {!activeMarket.resolved && Date.now() >= activeMarket.endTsMs && (
-                  <button
-                    type="button"
-                    disabled={isSettlingId === activeMarket.id}
-                    onClick={() => handleSettleMarket(activeMarket.id, activeMarket.symbol)}
-                    className="rounded-full bg-[#00D632] px-4 py-2 text-xs font-black text-black hover:brightness-110 disabled:opacity-50"
-                  >
-                    {isSettlingId === activeMarket.id ? "Finalizing..." : "Finalize Expired"}
-                  </button>
+                  <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 font-mono text-[11px] font-bold text-amber-300">
+                    Settling via 3-Oracle Cron…
+                  </span>
                 )}
               </div>
             </div>

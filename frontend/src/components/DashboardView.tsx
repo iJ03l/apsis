@@ -171,14 +171,9 @@ export function TradeHistoryCard({
 
                 {!market?.resolved ? (
                   market && Date.now() >= market.endTsMs ? (
-                    <button
-                      type="button"
-                      disabled={isSettlingId === pos.marketId}
-                      onClick={() => onSettleMarket(pos.marketId, pos.marketSymbol)}
-                      className="rounded-full bg-[#00D632] px-3.5 py-1.5 text-xs font-black text-black transition hover:brightness-110 disabled:opacity-50"
-                    >
-                      {isSettlingId === pos.marketId ? "Finalizing..." : "Finalize"}
-                    </button>
+                    <span className="font-mono text-[11px] font-semibold text-amber-300">
+                      Settling via Cron…
+                    </span>
                   ) : (
                     <span className="font-mono text-[11px] font-semibold text-zinc-500">
                       Auto-settles

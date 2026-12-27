@@ -72,7 +72,9 @@ export function LandingView({
     return () => clearInterval(t);
   }, []);
 
-  const visible = filter === "All" ? markets : markets.filter((m) => m.category === filter);
+  const activeOnly = markets.filter((m) => !m.resolved);
+  const visible =
+    filter === "All" ? activeOnly : activeOnly.filter((m) => m.category === filter);
 
   const fmt = (m: MarketSpec, v: number) => {
     const decimals = m.maxPrice < 10 ? 3 : m.maxPrice < 500 ? 1 : 0;
