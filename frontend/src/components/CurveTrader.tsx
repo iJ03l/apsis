@@ -5,7 +5,7 @@ export interface MarketSpec {
   id: number;
   symbol: string;
   title: string;
-  category: "Fast Round" | "Crypto" | "Macro";
+  category: "Fast" | "Crypto" | "Macro";
   unit: string;
   suffix?: string;
   minPrice: number;
@@ -72,11 +72,11 @@ export function CurveTrader({
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   React.useEffect(() => {
-    // Slightly offset default user curve from pool curve so user immediately sees a live payout preview!
     const span = market.maxPrice - market.minPrice;
+    const d = market.maxPrice < 10 ? 3 : 1;
     const defaultMu = Math.min(market.maxPrice - span * 0.1, market.marketCurve.mu + span * 0.06);
-    setMu(Number(defaultMu.toFixed(market.maxPrice < 10 ? 3 : 1)));
-    setSigma(Number((market.marketCurve.sigma * 0.85).toFixed(market.maxPrice < 10 ? 3 : 1)));
+    setMu(Number(defaultMu.toFixed(d)));
+    setSigma(Number(Math.max(0.015, market.marketCurve.sigma * 0.85).toFixed(d)));
     setSkew(0.15);
   }, [market.id]);
 
@@ -102,24 +102,24 @@ export function CurveTrader({
     const d = market.maxPrice < 10 ? 3 : 1;
     if (preset === "bullish") {
       setMu(Number(Math.min(market.maxPrice - span * 0.1, baseMu + span * 0.1).toFixed(d)));
-      setSigma(Number((baseSig * 0.85).toFixed(d)));
+      setSigma(Number(Math.max(0.015, baseSig * 0.85).toFixed(d)));
       setSkew(0.25);
     } else if (preset === "pin") {
       setMu(Number(baseMu.toFixed(d)));
-      setSigma(Number(Math.max(span * 0.04, baseSig * 0.55).toFixed(d)));
+      setSigma(Number(Math.max(0.015, Math.max(span * 0.04, baseSig * 0.55)).toFixed(d)));
       setSkew(0);
     } else if (preset === "bearish") {
       setMu(Number(Math.max(market.minPrice + span * 0.1, baseMu - span * 0.1).toFixed(d)));
-      setSigma(Number((baseSig * 0.9).toFixed(d)));
+      setSigma(Number(Math.max(0.015, baseSig * 0.9).toFixed(d)));
       setSkew(-0.25);
     } else {
       setMu(Number(baseMu.toFixed(d)));
-      setSigma(Number(Math.min(span * 0.3, baseSig * 1.45).toFixed(d)));
+      setSigma(Number(Math.min(span * 0.3, Math.max(0.015, baseSig * 1.45)).toFixed(d)));
       setSkew(0.05);
     }
   };
 
-  const W = 680;
+  const W = 720;
   const H = 260;
   const PAD_X = 40;
   const PAD_Y = 26;
@@ -196,97 +196,58 @@ export function CurveTrader({
       setMu(Number(price.toFixed(d)));
     } else if (dragging === "sigma") {
       const dist = Math.abs(price - mu);
-      const minSig = Math.max(0.012, (market.maxPrice - market.minPrice) * 0.03);
+      const minSig = Math.max(0.015, (market.maxPrice - market.minPrice) * 0.03);
       const maxSig = (market.maxPrice - market.minPrice) * 0.35;
       setSigma(Number(Math.max(minSig, Math.min(maxSig, dist)).toFixed(d)));
     }
   };
 
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-[#111115] p-5 shadow-2xl">
-      {/* Top Header */}
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md bg-cyan-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-cyan-300">
-              #{market.id} {market.symbol}
-            </span>
-            <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-400">
-              LP Yield {market.yieldApy}
-            </span>
-            <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300">
-              pm-AMM kₜ/k₀ {(market.decayRatio * 100).toFixed(0)}%
-            </span>
-            {market.resolved && (
-              <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-xs font-semibold text-amber-300">
-                RESOLVED @ {fmt(market.outcome ?? market.oracleMedian)}
-              </span>
-            )}
-          </div>
-          <h2 className="mt-1.5 text-lg font-semibold text-zinc-100">{market.title}</h2>
-        </div>
-
-        <div className="text-right text-xs text-zinc-400">
-          <div className="flex items-center justify-end gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            <span>3-Oracle Median ({market.oracleSources.join(" · ")})</span>
-          </div>
-          <div className="mt-0.5 font-mono text-base font-bold text-white">
-            {fmt(market.oracleMedian)}
-            {market.spreadPct !== undefined && (
-              <span className="ml-2 text-[11px] font-normal text-emerald-400">
-                ±{market.spreadPct.toFixed(2)}% spread
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Quick Presets + Chart Mode Toggle */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div className="rounded-3xl border border-zinc-900 bg-[#0A0A0C] p-5 sm:p-6">
+      {/* Controls Bar */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-zinc-500">Quick shape:</span>
           {[
-            { id: "bullish", label: "↗ Bullish" },
-            { id: "pin", label: "◎ Pin Spot" },
-            { id: "bearish", label: "↘ Bearish" },
-            { id: "vol", label: "↔ High Vol" },
+            { id: "bullish", label: "Bullish" },
+            { id: "pin", label: "Pin" },
+            { id: "bearish", label: "Bearish" },
+            { id: "vol", label: "Wide" },
           ].map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => applyPreset(p.id as "bullish" | "pin" | "bearish" | "vol")}
-              className="rounded-lg border border-zinc-800 bg-[#09090B] px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-cyan-500/50 hover:text-cyan-300"
+              className="rounded-full border border-zinc-800 bg-black px-3.5 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-[#00D632] hover:text-white"
             >
               {p.label}
             </button>
           ))}
         </div>
 
-        <div className="flex rounded-lg border border-zinc-800 bg-[#09090B] p-0.5 text-[11px]">
+        <div className="flex rounded-full border border-zinc-800 bg-black p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setViewMode("curve")}
-            className={`rounded-md px-2.5 py-1 font-medium transition ${
-              viewMode === "curve" ? "bg-zinc-800 text-cyan-300" : "text-zinc-500 hover:text-zinc-300"
+            className={`rounded-full px-3 py-1 font-semibold transition ${
+              viewMode === "curve" ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-300"
             }`}
           >
-            Belief Curve
+            Curve
           </button>
           <button
             type="button"
             onClick={() => setViewMode("payout")}
-            className={`rounded-md px-2.5 py-1 font-medium transition ${
-              viewMode === "payout" ? "bg-zinc-800 text-emerald-300" : "text-zinc-500 hover:text-zinc-300"
+            className={`rounded-full px-3 py-1 font-semibold transition ${
+              viewMode === "payout" ? "bg-zinc-800 text-[#00D632]" : "text-zinc-500 hover:text-zinc-300"
             }`}
           >
-            XLM Payout
+            Payout
           </button>
         </div>
       </div>
 
-      {/* Interactive SVG Canvas */}
-      <div className="relative overflow-hidden rounded-xl border border-zinc-800/90 bg-[#09090B] p-2">
+      {/* SVG Canvas */}
+      <div className="overflow-hidden rounded-2xl border border-zinc-900 bg-black p-2">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${W} ${H}`}
@@ -296,23 +257,21 @@ export function CurveTrader({
           onPointerLeave={() => setDragging(null)}
         >
           <defs>
-            <linearGradient id="curveFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.0" />
+            <linearGradient id="cashFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#00D632" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#00D632" stopOpacity="0.0" />
             </linearGradient>
           </defs>
 
-          {/* Baseline */}
           <line
             x1={PAD_X}
             y1={PAD_Y + plotH}
             x2={W - PAD_X}
             y2={PAD_Y + plotH}
-            stroke="#27272a"
+            stroke="#18181b"
             strokeWidth="1"
           />
 
-          {/* Live Spot Oracle Marker */}
           {market.oracleMedian >= market.minPrice && market.oracleMedian <= market.maxPrice && (
             <g>
               <line
@@ -320,15 +279,15 @@ export function CurveTrader({
                 y1={PAD_Y}
                 x2={toX(market.oracleMedian)}
                 y2={PAD_Y + plotH}
-                stroke="#10b981"
-                strokeOpacity="0.35"
+                stroke="#ffffff"
+                strokeOpacity="0.2"
                 strokeDasharray="2 4"
               />
               <text
                 x={toX(market.oracleMedian)}
                 y={PAD_Y - 6}
                 textAnchor="middle"
-                fill="#34d399"
+                fill="#71717a"
                 fontSize="10"
               >
                 Spot
@@ -341,14 +300,13 @@ export function CurveTrader({
               <path
                 d={marketPath}
                 fill="none"
-                stroke="#52525b"
+                stroke="#3f3f46"
                 strokeWidth="2"
                 strokeDasharray="5 5"
               />
-              <path d={areaPath} fill="url(#curveFill)" />
-              <path d={userPath} fill="none" stroke="#22d3ee" strokeWidth="3" strokeLinecap="round" />
+              <path d={areaPath} fill="url(#cashFill)" />
+              <path d={userPath} fill="none" stroke="#00D632" strokeWidth="3.2" strokeLinecap="round" />
 
-              {/* Peak Handle (mu) */}
               <g
                 className="cursor-ew-resize"
                 onPointerDown={(e) => {
@@ -361,24 +319,23 @@ export function CurveTrader({
                   y1={peakY}
                   x2={toX(mu)}
                   y2={PAD_Y + plotH}
-                  stroke="#22d3ee"
-                  strokeOpacity="0.4"
+                  stroke="#00D632"
+                  strokeOpacity="0.35"
                   strokeDasharray="3 3"
                 />
-                <circle cx={toX(mu)} cy={peakY} r="8" fill="#22d3ee" stroke="#09090B" strokeWidth="2.5" />
+                <circle cx={toX(mu)} cy={peakY} r="8" fill="#00D632" stroke="#000000" strokeWidth="2.5" />
                 <text
                   x={toX(mu)}
                   y={Math.max(14, peakY - 13)}
                   textAnchor="middle"
-                  fill="#67e8f9"
+                  fill="#00D632"
                   fontSize="11"
-                  fontWeight="600"
+                  fontWeight="700"
                 >
-                  Target {fmt(mu)}
+                  {fmt(mu)}
                 </text>
               </g>
 
-              {/* Spread Handle (sigma) */}
               <g
                 className="cursor-ew-resize"
                 onPointerDown={(e) => {
@@ -391,36 +348,31 @@ export function CurveTrader({
                   cy={spreadHandleY}
                   r="6.5"
                   fill="#ffffff"
-                  stroke="#22d3ee"
+                  stroke="#00D632"
                   strokeWidth="2.5"
                 />
               </g>
             </>
           ) : (
             <>
-              {/* Break-even stake line */}
               <line
                 x1={PAD_X}
                 y1={zeroY}
                 x2={W - PAD_X}
                 y2={zeroY}
-                stroke="#52525b"
+                stroke="#3f3f46"
                 strokeDasharray="4 4"
               />
-              <text x={PAD_X + 4} y={zeroY - 5} fill="#a1a1aa" fontSize="10">
-                Break-even ({stake} XLM)
-              </text>
               <path
                 d={payoutPath}
                 fill="none"
-                stroke="#34d399"
-                strokeWidth="3"
+                stroke="#00D632"
+                strokeWidth="3.2"
                 strokeLinecap="round"
               />
             </>
           )}
 
-          {/* Axis Labels */}
           {[0, 0.25, 0.5, 0.75, 1].map((t) => {
             const val = market.minPrice + t * (market.maxPrice - market.minPrice);
             return (
@@ -429,7 +381,7 @@ export function CurveTrader({
                 x={toX(val)}
                 y={H - 4}
                 textAnchor="middle"
-                fill="#71717a"
+                fill="#52525b"
                 fontSize="11"
               >
                 {fmt(val)}
@@ -437,27 +389,15 @@ export function CurveTrader({
             );
           })}
         </svg>
-        <div className="mt-1 flex justify-between px-2 text-[11px] text-zinc-500">
-          <span>
-            {viewMode === "curve"
-              ? "Dashed: On-Chain Pool Consensus · Cyan: Your Curve"
-              : "Green line: Exact XLM payout at every settlement outcome"}
-          </span>
-          <span>Drag cyan peak (μ) & white spread handle (σ)</span>
-        </div>
       </div>
 
-      {/* Controls: Skew + Fixed Stake */}
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-zinc-800 bg-[#09090B] p-3.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-zinc-300">Asymmetric Skew (α)</span>
-            <span className="font-mono text-cyan-400">
-              {skew > 0
-                ? `+${skew.toFixed(2)} Right Tail`
-                : skew < 0
-                  ? `${skew.toFixed(2)} Left Tail`
-                  : "0.00 Symmetric"}
+      {/* Skew & Stake */}
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl border border-zinc-900 bg-black p-4">
+          <div className="flex items-center justify-between text-xs font-semibold">
+            <span className="text-zinc-400">Skew</span>
+            <span className="font-mono text-white">
+              {skew > 0 ? `+${skew.toFixed(2)}` : skew.toFixed(2)}
             </span>
           </div>
           <input
@@ -467,90 +407,73 @@ export function CurveTrader({
             step={0.01}
             value={skew}
             onChange={(e) => setSkew(parseFloat(e.target.value))}
-            className="mt-2.5 w-full accent-cyan-400"
+            className="mt-3 w-full accent-[#00D632]"
           />
-          <div className="mt-1 flex justify-between text-[10px] text-zinc-500">
-            <span>Bearish Tail (-0.45)</span>
-            <span>Symmetric</span>
-            <span>Bullish Tail (+0.45)</span>
-          </div>
         </div>
 
-        <div className="rounded-xl border border-zinc-800 bg-[#09090B] p-3.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-zinc-300">Your Stake (Independent of Curve)</span>
-            <span className="font-mono text-zinc-400">Native XLM</span>
+        <div className="rounded-2xl border border-zinc-900 bg-black p-4">
+          <div className="flex items-center justify-between text-xs font-semibold">
+            <span className="text-zinc-400">Stake (XLM)</span>
+            <div className="flex gap-1.5">
+              {[5, 10, 25, 100].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setStake(preset)}
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
+                    stake === preset
+                      ? "bg-[#00D632] text-black"
+                      : "bg-zinc-900 text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="mt-2 flex items-center gap-2">
-            <input
-              type="number"
-              min={1}
-              max={500}
-              value={stake}
-              onChange={(e) => setStake(Math.max(1, Number(e.target.value) || 1))}
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-sm text-zinc-100 focus:border-cyan-400 focus:outline-none"
-            />
-            {[5, 10, 25, 100].map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => setStake(preset)}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                  stake === preset
-                    ? "border-cyan-400 bg-cyan-500/15 text-cyan-300"
-                    : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-cyan-500/50"
-                }`}
-              >
-                {preset}
-              </button>
-            ))}
+          <input
+            type="number"
+            min={1}
+            max={500}
+            value={stake}
+            onChange={(e) => setStake(Math.max(1, Number(e.target.value) || 1))}
+            className="mt-2 w-full bg-transparent font-mono text-2xl font-bold text-white focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {/* 3 Clean Numbers */}
+      <div className="mt-4 grid grid-cols-3 gap-3 text-center">
+        <div className="rounded-2xl border border-zinc-900 bg-black p-3">
+          <div className="text-[11px] font-medium text-zinc-500">Break-Even</div>
+          <div className="mt-1 font-mono text-xs font-bold text-white">
+            {quote.breakEvenLow !== null && quote.breakEvenHigh !== null
+              ? `${fmt(quote.breakEvenLow)}–${fmt(quote.breakEvenHigh)}`
+              : "—"}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-zinc-900 bg-black p-3">
+          <div className="text-[11px] font-medium text-zinc-500">Max Win</div>
+          <div className="mt-1 font-mono text-sm font-bold text-[#00D632]">
+            +{quote.peakPayout.toFixed(1)} XLM
+          </div>
+        </div>
+        <div className="rounded-2xl border border-zinc-900 bg-black p-3">
+          <div className="text-[11px] font-medium text-zinc-500">Max Loss</div>
+          <div className="mt-1 font-mono text-sm font-bold text-rose-400">
+            -{quote.maxLoss.toFixed(1)} XLM
           </div>
         </div>
       </div>
 
-      {/* How Your Bet Pays Out */}
-      <div className="mt-4 rounded-xl border border-zinc-800/90 bg-zinc-950/90 p-4">
-        <div className="mb-2.5 flex items-center justify-between text-xs">
-          <span className="font-semibold text-zinc-200">How Your Bet Pays Out</span>
-          <span className="text-[11px] text-zinc-500">
-            64-pt on-chain certificate · 0.30% fee ({(stake * 0.003).toFixed(3)} XLM)
-          </span>
-        </div>
-        <div className="grid grid-cols-3 gap-3 text-center">
-          <div className="rounded-lg border border-zinc-800/70 bg-[#111115] p-2.5">
-            <div className="text-[10px] uppercase tracking-wider text-zinc-500">Profitable Range</div>
-            <div className="mt-1 font-mono text-xs font-semibold text-zinc-100">
-              {quote.breakEvenLow !== null && quote.breakEvenHigh !== null
-                ? `${fmt(quote.breakEvenLow)} – ${fmt(quote.breakEvenHigh)}`
-                : "Move curve"}
-            </div>
-          </div>
-          <div className="rounded-lg border border-zinc-800/70 bg-[#111115] p-2.5">
-            <div className="text-[10px] uppercase tracking-wider text-zinc-500">Peak Payout</div>
-            <div className="mt-1 font-mono text-sm font-bold text-emerald-400">
-              {quote.peakPayout.toFixed(2)} XLM{" "}
-              <span className="text-[11px] font-normal text-emerald-300/80">
-                ({(quote.peakPayout / stake).toFixed(2)}x)
-              </span>
-            </div>
-          </div>
-          <div className="rounded-lg border border-zinc-800/70 bg-[#111115] p-2.5">
-            <div className="text-[10px] uppercase tracking-wider text-zinc-500">Capped Max Loss</div>
-            <div className="mt-1 font-mono text-sm font-bold text-rose-400">
-              -{quote.maxLoss.toFixed(2)} XLM
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Primary Action CTA */}
+      {/* Primary Action */}
       {!isConnected ? (
         <button
           type="button"
           onClick={onConnectBurner}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-3 text-sm font-semibold text-zinc-950 transition hover:bg-cyan-300"
+          className="mt-5 w-full rounded-full bg-[#00D632] py-3.5 text-sm font-bold text-black transition hover:brightness-110"
         >
-          1-Click Testnet Burner (Auto-Funds 10,000 Testnet XLM)
+          Get Free Testnet Burner
         </button>
       ) : (
         <button
@@ -559,13 +482,13 @@ export function CurveTrader({
           onClick={() =>
             onPlaceTrade(userCurve, stake, quote.peakPayout, quote.breakEvenLow, quote.breakEvenHigh)
           }
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-3 text-sm font-semibold text-zinc-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
+          className="mt-5 w-full rounded-full bg-[#00D632] py-3.5 text-sm font-bold text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-zinc-900 disabled:text-zinc-500"
         >
           {market.resolved
-            ? "Market Resolved — Open Positions Tab to Claim"
+            ? "Market Settled"
             : isSubmitting
-              ? "Signing & Verifying 64-pt Certificate on Soroban Testnet..."
-              : `Place Curve Trade (${stake} XLM) on Stellar Testnet`}
+              ? "Confirming on Stellar..."
+              : `Place Trade · ${stake} XLM`}
         </button>
       )}
     </div>

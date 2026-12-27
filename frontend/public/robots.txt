@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://apsis-web.idahorjoel.workers.dev/sitemap.xml

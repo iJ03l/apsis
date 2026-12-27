@@ -1,23 +1,34 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ApsisLogo } from "@/components/ApsisLogo";
 import { CurveTrader, type MarketSpec, type PlacedPosition } from "@/components/CurveTrader";
-import { PositionsTab } from "@/components/PositionsTab";
-import { CompareTab } from "@/components/CompareTab";
+import { LandingView } from "@/components/LandingView";
+import { DashboardView } from "@/components/DashboardView";
 import { useWallet } from "@/context/WalletContext";
 import { decayedK, type CurveParams } from "@/lib/amm";
 import {
-  APSIS_CONTRACT_ID,
   fetchAllOnChainMarkets,
   submitClaimOnTestnet,
   submitTradeSizedOnTestnet,
   type OnChainMarket,
 } from "@/lib/stellar";
 
+type Route =
+  | { page: "landing" }
+  | { page: "market"; marketId: number }
+  | { page: "dashboard" };
+
+function parseRoute(pathname: string): Route {
+  if (pathname.startsWith("/dashboard")) return { page: "dashboard" };
+  const m = pathname.match(/^\/market\/(\d+)/);
+  if (m) return { page: "market", marketId: Number(m[1]) };
+  return { page: "landing" };
+}
+
 const BASE_METADATA: Record<
   string,
   {
     title: string;
-    category: "Fast Round" | "Crypto" | "Macro";
+    category: "Fast" | "Crypto" | "Macro";
     unit: string;
     suffix?: string;
     yieldApy: string;
@@ -25,85 +36,85 @@ const BASE_METADATA: Record<
   }
 > = {
   "XLM-5M": {
-    title: "XLM/USD Fast Settlement Round (Settle & Claim Demo)",
-    category: "Fast Round",
+    title: "XLM / USD",
+    category: "Fast",
     unit: "$",
-    yieldApy: "5.2% Blend",
-    rangeHalf: 0.15,
+    yieldApy: "5.2% APY",
+    rangeHalf: 0.08,
   },
   "XLM-USD": {
-    title: "XLM/USD Continuous Price Distribution (7d)",
+    title: "XLM / USD",
     category: "Crypto",
     unit: "$",
-    yieldApy: "4.8% T-Bill",
-    rangeHalf: 0.25,
+    yieldApy: "4.8% APY",
+    rangeHalf: 0.12,
   },
   "BTC-USD": {
-    title: "BTC/USD Year-End Continuous Range",
+    title: "BTC / USD",
     category: "Crypto",
     unit: "$",
-    yieldApy: "5.1% Blend",
+    yieldApy: "5.1% APY",
     rangeHalf: 22000,
   },
   "ETH-USD": {
-    title: "ETH/USD Continuous Price Distribution (7d)",
+    title: "ETH / USD",
     category: "Crypto",
     unit: "$",
-    yieldApy: "4.9% DeFindex",
+    yieldApy: "4.9% APY",
     rangeHalf: 950,
   },
   "SOL-USD": {
-    title: "SOL/USD Continuous Volatility Curve (7d)",
+    title: "SOL / USD",
     category: "Crypto",
     unit: "$",
-    yieldApy: "4.6% DeFindex",
+    yieldApy: "4.6% APY",
     rangeHalf: 60,
   },
   "FED-BPS": {
-    title: "Next FOMC Fed Rate Cut (bps)",
+    title: "FOMC Rate Cut",
     category: "Macro",
     unit: "",
     suffix: " bps",
-    yieldApy: "4.8% T-Bill",
+    yieldApy: "4.8% APY",
     rangeHalf: 50,
   },
 };
 
 const FALLBACK_MARKETS: MarketSpec[] = [
   {
-    id: 6,
+    id: 8,
     symbol: "XLM-5M",
-    title: "XLM/USD Fast Settlement Round (Settle & Claim Demo)",
-    category: "Fast Round",
+    title: "XLM / USD",
+    category: "Fast",
     unit: "$",
-    minPrice: 0.27,
-    maxPrice: 0.57,
-    marketCurve: { mu: 0.42, sigma: 0.035, skew: 0 },
+    minPrice: 0.04,
+    maxPrice: 0.2,
+    marketCurve: { mu: 0.116, sigma: 0.018, skew: 0 },
     kPool: 40,
-    decayRatio: 0.92,
-    yieldApy: "5.2% Blend",
-    oracleMedian: 0.42,
-    oracleSources: ["Coinbase", "Kraken", "CoinGecko"],
+    decayRatio: 0.94,
+    yieldApy: "5.2% APY",
+    oracleMedian: 0.116,
+    oracleSources: ["Coinbase", "Kraken"],
   },
   {
     id: 1,
     symbol: "XLM-USD",
-    title: "XLM/USD Continuous Price Distribution (7d)",
+    title: "XLM / USD",
     category: "Crypto",
     unit: "$",
-    minPrice: 0.2,
-    maxPrice: 0.7,
-    marketCurve: { mu: 0.45, sigma: 0.055, skew: 0.2 },
+    minPrice: 0.04,
+    maxPrice: 0.25,
+    marketCurve: { mu: 0.12, sigma: 0.03, skew: 0.1 },
     kPool: 50,
     decayRatio: 0.95,
-    yieldApy: "4.8% T-Bill",
-    oracleMedian: 0.42,
-    oracleSources: ["Coinbase", "Kraken", "CoinGecko"],
+    yieldApy: "4.8% APY",
+    oracleMedian: 0.116,
+    oracleSources: ["Coinbase", "Kraken"],
   },
   {
     id: 2,
     symbol: "BTC-USD",
-    title: "BTC/USD Year-End Continuous Range",
+    title: "BTC / USD",
     category: "Crypto",
     unit: "$",
     minPrice: 75000,
@@ -111,14 +122,14 @@ const FALLBACK_MARKETS: MarketSpec[] = [
     marketCurve: { mu: 96500, sigma: 5500, skew: 0.15 },
     kPool: 120,
     decayRatio: 0.95,
-    yieldApy: "5.1% Blend",
+    yieldApy: "5.1% APY",
     oracleMedian: 96500,
-    oracleSources: ["Coinbase", "Kraken", "CoinGecko"],
+    oracleSources: ["Coinbase", "Kraken"],
   },
   {
     id: 4,
     symbol: "ETH-USD",
-    title: "ETH/USD Continuous Price Distribution (7d)",
+    title: "ETH / USD",
     category: "Crypto",
     unit: "$",
     minPrice: 2500,
@@ -126,14 +137,14 @@ const FALLBACK_MARKETS: MarketSpec[] = [
     marketCurve: { mu: 3450, sigma: 240, skew: 0.1 },
     kPool: 100,
     decayRatio: 0.95,
-    yieldApy: "4.9% DeFindex",
+    yieldApy: "4.9% APY",
     oracleMedian: 3450,
-    oracleSources: ["Coinbase", "Kraken", "CoinGecko"],
+    oracleSources: ["Coinbase", "Kraken"],
   },
   {
     id: 3,
     symbol: "SOL-USD",
-    title: "SOL/USD Continuous Volatility Curve (7d)",
+    title: "SOL / USD",
     category: "Crypto",
     unit: "$",
     minPrice: 140,
@@ -141,14 +152,14 @@ const FALLBACK_MARKETS: MarketSpec[] = [
     marketCurve: { mu: 198, sigma: 14, skew: -0.05 },
     kPool: 80,
     decayRatio: 0.95,
-    yieldApy: "4.6% DeFindex",
+    yieldApy: "4.6% APY",
     oracleMedian: 198,
-    oracleSources: ["Coinbase", "Kraken", "CoinGecko"],
+    oracleSources: ["Coinbase", "Kraken"],
   },
   {
     id: 5,
     symbol: "FED-BPS",
-    title: "Next FOMC Fed Rate Cut (bps)",
+    title: "FOMC Rate Cut",
     category: "Macro",
     unit: "",
     suffix: " bps",
@@ -157,9 +168,9 @@ const FALLBACK_MARKETS: MarketSpec[] = [
     marketCurve: { mu: 25, sigma: 15, skew: -0.1 },
     kPool: 60,
     decayRatio: 0.96,
-    yieldApy: "4.8% T-Bill",
+    yieldApy: "4.8% APY",
     oracleMedian: 25,
-    oracleSources: ["CME FedWatch", "Polymarket"],
+    oracleSources: ["CME", "Polymarket"],
   },
 ];
 
@@ -168,14 +179,15 @@ function mapOnChainToSpec(
   livePrices: Record<string, { median: number; spreadPct: number; sources: { source: string }[] }>,
 ): MarketSpec {
   const meta = BASE_METADATA[m.symbol] ?? {
-    title: `${m.symbol} Continuous Belief Market`,
+    title: m.symbol,
     category: "Crypto" as const,
     unit: "$",
-    yieldApy: "4.8% T-Bill",
+    yieldApy: "4.8% APY",
     rangeHalf: Math.max(m.sigma * 4, m.mu * 0.25),
   };
   const priceBundle = livePrices[m.symbol];
   const center = priceBundle?.median ?? m.mu;
+  const half = Math.max(meta.rangeHalf, m.sigma * 3.5);
   const nowMs = Date.now();
   const kNow = decayedK(m.k0, 1.25, m.startTsMs, m.endTsMs, nowMs);
   const decayRatio = m.k0 > 0 ? Math.max(0.05, Math.min(1, kNow / m.k0)) : 0;
@@ -187,14 +199,14 @@ function mapOnChainToSpec(
     category: meta.category,
     unit: meta.unit,
     suffix: meta.suffix,
-    minPrice: Math.max(m.symbol === "FED-BPS" ? -25 : 0.01, center - meta.rangeHalf),
-    maxPrice: center + meta.rangeHalf,
+    minPrice: Math.max(m.symbol === "FED-BPS" ? -25 : 0.01, Math.min(center, m.mu) - half),
+    maxPrice: Math.max(center, m.mu) + half,
     marketCurve: { mu: m.mu, sigma: m.sigma, skew: m.skew },
     kPool: m.k0,
     decayRatio,
     yieldApy: meta.yieldApy,
     oracleMedian: priceBundle?.median ?? m.mu,
-    oracleSources: priceBundle?.sources?.map((s) => s.source) ?? ["Coinbase", "Kraken", "CoinGecko"],
+    oracleSources: priceBundle?.sources?.map((s) => s.source) ?? ["Coinbase", "Kraken"],
     spreadPct: priceBundle?.spreadPct,
     resolved: m.resolved,
     outcome: m.outcome,
@@ -208,21 +220,31 @@ export default function HomePage() {
   const { publicKey, secretKey, xlmBalance, isFunding, error, connectBurner, refreshBalance, disconnect } =
     useWallet();
 
-  const [tab, setTab] = useState<"trade" | "positions" | "compare">("trade");
-  const [categoryFilter, setCategoryFilter] = useState<"All" | "Fast Round" | "Crypto" | "Macro">("All");
+  const [route, setRoute] = useState<Route>(() =>
+    typeof window !== "undefined" ? parseRoute(window.location.pathname) : { page: "landing" },
+  );
+  const [filter, setFilter] = useState<"All" | "Fast" | "Crypto" | "Macro">("All");
   const [markets, setMarkets] = useState<MarketSpec[]>(FALLBACK_MARKETS);
-  const [selectedMarketId, setSelectedMarketId] = useState<number>(6);
   const [positions, setPositions] = useState<PlacedPosition[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSettlingId, setIsSettlingId] = useState<number | null>(null);
   const [isClaimingId, setIsClaimingId] = useState<string | null>(null);
   const [isRolling, setIsRolling] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [txStatus, setTxStatus] = useState<{ msg: string; url?: string; kind?: "ok" | "err" } | null>(
-    null,
-  );
+  const [toast, setToast] = useState<{ msg: string; url?: string; kind?: "ok" | "err" } | null>(null);
 
-  // Persist positions per Burner wallet
+  const navigate = useCallback((path: string) => {
+    window.history.pushState({}, "", path);
+    setRoute(parseRoute(path));
+    setToast(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => setRoute(parseRoute(window.location.pathname));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   useEffect(() => {
     if (!publicKey) {
       setPositions([]);
@@ -232,7 +254,7 @@ export default function HomePage() {
       const saved = localStorage.getItem(`apsis_positions_${publicKey}`);
       if (saved) setPositions(JSON.parse(saved));
     } catch {
-      // ignore storage parse error
+      // ignore
     }
   }, [publicKey]);
 
@@ -249,9 +271,7 @@ export default function HomePage() {
     [publicKey],
   );
 
-  // Sync live on-chain markets + live 3-oracle prices
   const syncLiveData = useCallback(async () => {
-    setIsSyncing(true);
     try {
       const [priceRes, onChain] = await Promise.all([
         fetch("/api/prices")
@@ -261,18 +281,18 @@ export default function HomePage() {
       ]);
       const livePrices = priceRes?.prices ?? {};
       if (onChain.length > 0) {
-        // Put newest fast rounds first, then core markets
         const mapped = onChain
           .map((m) => mapOnChainToSpec(m, livePrices))
           .sort((a, b) => {
-            if (a.category === "Fast Round" && b.category !== "Fast Round") return -1;
-            if (b.category === "Fast Round" && a.category !== "Fast Round") return 1;
+            if (a.resolved !== b.resolved) return a.resolved ? 1 : -1;
+            if (a.category === "Fast" && b.category !== "Fast") return -1;
+            if (b.category === "Fast" && a.category !== "Fast") return 1;
             return b.id - a.id;
           });
         setMarkets(mapped);
       }
-    } finally {
-      setIsSyncing(false);
+    } catch {
+      // keep fallback
     }
   }, []);
 
@@ -282,9 +302,10 @@ export default function HomePage() {
     return () => clearInterval(timer);
   }, [syncLiveData]);
 
-  const selectedMarket = markets.find((m) => m.id === selectedMarketId) ?? markets[0];
-  const visibleMarkets =
-    categoryFilter === "All" ? markets : markets.filter((m) => m.category === categoryFilter);
+  const activeMarket =
+    route.page === "market"
+      ? markets.find((m) => m.id === route.marketId) ?? markets[0]
+      : markets[0];
 
   const handlePlaceTrade = async (
     to: CurveParams,
@@ -295,22 +316,22 @@ export default function HomePage() {
   ) => {
     if (!secretKey) return;
     setIsSubmitting(true);
-    setTxStatus(null);
+    setToast(null);
     try {
       const res = await submitTradeSizedOnTestnet({
         secretKey,
-        marketId: selectedMarket.id,
+        marketId: activeMarket.id,
         to,
         stakeXlm: stake,
       });
 
       const newPos: PlacedPosition = {
-        id: `${selectedMarket.id}-${res.positionId}-${Date.now()}`,
+        id: `${activeMarket.id}-${res.positionId}-${Date.now()}`,
         positionId: res.positionId,
-        marketId: selectedMarket.id,
-        marketSymbol: selectedMarket.symbol,
-        unit: selectedMarket.unit,
-        from: selectedMarket.marketCurve,
+        marketId: activeMarket.id,
+        marketSymbol: activeMarket.symbol,
+        unit: activeMarket.unit,
+        from: activeMarket.marketCurve,
         to,
         stake,
         peakPayout,
@@ -321,15 +342,15 @@ export default function HomePage() {
       };
 
       savePositions((prev) => [newPos, ...prev]);
-      setTxStatus({
-        msg: `Trade confirmed on Stellar Testnet (Position #${res.positionId}) — 64-pt max-loss certificate verified on-chain.`,
+      setToast({
+        msg: `Trade confirmed · Position #${res.positionId}`,
         url: res.explorerUrl,
         kind: "ok",
       });
       await Promise.all([refreshBalance(), syncLiveData()]);
     } catch (e) {
-      setTxStatus({
-        msg: `Trade failed: ${e instanceof Error ? e.message : String(e)}`,
+      setToast({
+        msg: e instanceof Error ? e.message : String(e),
         kind: "err",
       });
     } finally {
@@ -339,7 +360,7 @@ export default function HomePage() {
 
   const handleSettleMarket = async (marketId: number, symbol: string) => {
     setIsSettlingId(marketId);
-    setTxStatus(null);
+    setToast(null);
     try {
       const res = await fetch("/api/resolve", {
         method: "POST",
@@ -347,20 +368,15 @@ export default function HomePage() {
         body: JSON.stringify({ marketId, symbol }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Settlement failed");
-      }
-      setTxStatus({
-        msg: `Market #${marketId} (${symbol}) settled on Stellar Testnet via 3-oracle median (${Number(data.outcome).toFixed(3)})! You can now claim your XLM payout.`,
+      if (!res.ok || !data.ok) throw new Error(data.error || "Settlement failed");
+      setToast({
+        msg: `Settled #${marketId} @ ${Number(data.outcome).toFixed(3)}`,
         url: data.explorerUrl,
         kind: "ok",
       });
       await syncLiveData();
     } catch (e) {
-      setTxStatus({
-        msg: `Settlement error: ${e instanceof Error ? e.message : String(e)}`,
-        kind: "err",
-      });
+      setToast({ msg: e instanceof Error ? e.message : String(e), kind: "err" });
     } finally {
       setIsSettlingId(null);
     }
@@ -369,7 +385,7 @@ export default function HomePage() {
   const handleClaimPosition = async (pos: PlacedPosition) => {
     if (!secretKey) return;
     setIsClaimingId(pos.id);
-    setTxStatus(null);
+    setToast(null);
     try {
       const res = await submitClaimOnTestnet({
         secretKey,
@@ -383,17 +399,14 @@ export default function HomePage() {
             : p,
         ),
       );
-      setTxStatus({
-        msg: `Claimed ${res.payoutXlm.toFixed(2)} XLM on Stellar Testnet!`,
+      setToast({
+        msg: `Claimed +${res.payoutXlm.toFixed(2)} XLM`,
         url: res.explorerUrl,
         kind: "ok",
       });
       await refreshBalance();
     } catch (e) {
-      setTxStatus({
-        msg: `Claim error: ${e instanceof Error ? e.message : String(e)}`,
-        kind: "err",
-      });
+      setToast({ msg: e instanceof Error ? e.message : String(e), kind: "err" });
     } finally {
       setIsClaimingId(null);
     }
@@ -401,105 +414,88 @@ export default function HomePage() {
 
   const handleRollFastMarket = async () => {
     setIsRolling(true);
-    setTxStatus(null);
+    setToast(null);
     try {
       const res = await fetch("/api/roll-fast-market", { method: "POST" });
       const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Failed to launch new round");
-      }
-      setTxStatus({
-        msg: `Launched fresh XLM-5M round (Market #${data.marketId}) on Stellar Testnet!`,
-        url: data.explorerUrl,
-        kind: "ok",
-      });
+      if (!res.ok || !data.ok) throw new Error(data.error || "Failed");
       await syncLiveData();
-      if (data.marketId) {
-        setSelectedMarketId(Number(data.marketId));
-        setTab("trade");
-      }
+      if (data.marketId) navigate(`/market/${data.marketId}`);
     } catch (e) {
-      setTxStatus({
-        msg: `Roll round error: ${e instanceof Error ? e.message : String(e)}`,
-        kind: "err",
-      });
+      setToast({ msg: e instanceof Error ? e.message : String(e), kind: "err" });
     } finally {
       setIsRolling(false);
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[#09090B] text-zinc-100">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090B]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-6">
-            <div className="flex items-center gap-3">
-              <ApsisLogo className="h-9 w-9" />
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-base font-bold tracking-tight text-white">APSIS</span>
-                  <span className="rounded bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-cyan-400">
-                    Stellar Protocol 30
-                  </span>
-                </div>
-                <p className="text-[11px] text-zinc-400">Trade the whole curve, not one strike.</p>
-              </div>
-            </div>
+  const fmtSpot = (m: MarketSpec) => {
+    const d = m.maxPrice < 10 ? 3 : m.maxPrice < 500 ? 1 : 0;
+    return `${m.unit}${m.oracleMedian.toLocaleString(undefined, {
+      minimumFractionDigits: d,
+      maximumFractionDigits: d,
+    })}${m.suffix ?? ""}`;
+  };
 
-            <nav className="flex items-center gap-1 rounded-xl border border-zinc-800 bg-[#111115] p-1 text-xs">
+  return (
+    <div className="min-h-screen bg-black text-white">
+      {/* Minimal Cash App Navbar */}
+      <header className="sticky top-0 z-30 border-b border-zinc-900 bg-black/90 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5">
+          <div className="flex items-center gap-6">
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="flex items-center gap-2.5"
+            >
+              <ApsisLogo className="h-8 w-8" />
+              <span className="text-lg font-black tracking-tight text-white">Apsis</span>
+            </button>
+
+            <nav className="flex items-center gap-1 text-xs font-bold">
               <button
                 type="button"
-                onClick={() => setTab("trade")}
-                className={`rounded-lg px-3 py-1.5 font-medium transition ${
-                  tab === "trade" ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-zinc-200"
+                onClick={() => navigate("/")}
+                className={`rounded-full px-3.5 py-1.5 transition ${
+                  route.page === "landing" || route.page === "market"
+                    ? "bg-zinc-900 text-white"
+                    : "text-zinc-500 hover:text-white"
                 }`}
               >
-                Trade ({markets.length})
+                Markets
               </button>
               <button
                 type="button"
-                onClick={() => setTab("positions")}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition ${
-                  tab === "positions" ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-zinc-200"
+                onClick={() => navigate("/dashboard")}
+                className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 transition ${
+                  route.page === "dashboard"
+                    ? "bg-zinc-900 text-white"
+                    : "text-zinc-500 hover:text-white"
                 }`}
               >
-                Positions & Settle
+                Dashboard
                 {positions.length > 0 && (
-                  <span className="rounded-full bg-cyan-400 px-1.5 py-0.2 text-[10px] font-bold text-zinc-950">
+                  <span className="rounded-full bg-[#00D632] px-1.5 text-[10px] font-black text-black">
                     {positions.length}
                   </span>
                 )}
               </button>
-              <button
-                type="button"
-                onClick={() => setTab("compare")}
-                className={`rounded-lg px-3 py-1.5 font-medium transition ${
-                  tab === "compare" ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                Why Curves?
-              </button>
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            {isSyncing && <span className="text-[11px] text-zinc-500">Syncing Testnet...</span>}
+          <div>
             {publicKey ? (
-              <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-[#111115] px-3 py-1.5 text-xs">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                <span className="font-mono text-zinc-200">
-                  {publicKey.slice(0, 5)}...{publicKey.slice(-4)}
+              <div className="flex items-center gap-2 rounded-full border border-zinc-800 bg-[#0A0A0C] px-3.5 py-1.5 text-xs font-bold">
+                <span className="h-2 w-2 rounded-full bg-[#00D632]" />
+                <span className="font-mono text-[#00D632]">
+                  {xlmBalance ? `${Number(xlmBalance).toFixed(0)} XLM` : "..."}
                 </span>
-                <span className="text-zinc-600">|</span>
-                <span className="font-mono font-semibold text-cyan-400">
-                  {xlmBalance ?? "..."} XLM
+                <span className="hidden font-mono text-zinc-500 sm:inline">
+                  {publicKey.slice(0, 4)}…{publicKey.slice(-4)}
                 </span>
                 <button
                   type="button"
                   onClick={disconnect}
-                  title="Disconnect Burner"
-                  className="ml-1 text-zinc-500 hover:text-zinc-200"
+                  className="ml-1 text-zinc-500 hover:text-white"
                 >
                   ×
                 </button>
@@ -509,239 +505,117 @@ export default function HomePage() {
                 type="button"
                 onClick={connectBurner}
                 disabled={isFunding}
-                className="rounded-xl bg-cyan-400 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-cyan-300 disabled:opacity-60"
+                className="rounded-full bg-[#00D632] px-4 py-2 text-xs font-black text-black transition hover:brightness-110 disabled:opacity-60"
               >
-                {isFunding ? "Funding via Friendbot..." : "1-Click Testnet Burner"}
+                {isFunding ? "Funding..." : "Connect"}
               </button>
             )}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6">
+      <main className="mx-auto max-w-5xl px-4 py-6 pb-16">
         {error && (
-          <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+          <div className="mb-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-300">
             {error}
           </div>
         )}
-        {txStatus && (
+        {toast && (
           <div
-            className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs ${
-              txStatus.kind === "err"
-                ? "border-rose-500/30 bg-rose-500/10 text-rose-200"
-                : "border-cyan-500/30 bg-cyan-500/10 text-cyan-200"
+            className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-xs font-semibold ${
+              toast.kind === "err"
+                ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                : "border-[#00D632]/40 bg-[#00D632]/10 text-[#00D632]"
             }`}
           >
-            <span>{txStatus.msg}</span>
-            {txStatus.url && (
+            <span>{toast.msg}</span>
+            {toast.url && (
               <a
-                href={txStatus.url}
+                href={toast.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-semibold text-cyan-300 underline hover:text-white"
+                className="underline hover:text-white"
               >
-                View on Stellar Expert ↗
+                Explorer ↗
               </a>
             )}
           </div>
         )}
 
-        {tab === "compare" ? (
-          <CompareTab />
-        ) : tab === "positions" ? (
-          <PositionsTab
+        {route.page === "landing" && (
+          <LandingView
+            markets={markets}
+            filter={filter}
+            onFilterChange={setFilter}
+            onSelectMarket={(id) => navigate(`/market/${id}`)}
+            onRollFastMarket={handleRollFastMarket}
+            isRolling={isRolling}
+          />
+        )}
+
+        {route.page === "market" && (
+          <div className="mx-auto max-w-3xl space-y-5">
+            {/* Dedicated Market Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => navigate("/")}
+                  className="rounded-full border border-zinc-800 bg-[#0A0A0C] px-3.5 py-1.5 text-xs font-bold text-zinc-300 hover:border-white hover:text-white"
+                >
+                  ← Markets
+                </button>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h1 className="font-mono text-xl font-black text-white">
+                      {activeMarket.symbol}
+                    </h1>
+                    <span className="text-xs font-semibold text-zinc-500">#{activeMarket.id}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="text-right">
+                  <div className="text-[10px] font-semibold uppercase text-zinc-500">Spot</div>
+                  <div className="font-mono text-lg font-black text-white">
+                    {fmtSpot(activeMarket)}
+                  </div>
+                </div>
+                {!activeMarket.resolved && (
+                  <button
+                    type="button"
+                    disabled={isSettlingId === activeMarket.id}
+                    onClick={() => handleSettleMarket(activeMarket.id, activeMarket.symbol)}
+                    className="rounded-full border border-zinc-800 bg-[#0A0A0C] px-3.5 py-1.5 text-xs font-bold text-zinc-300 hover:border-[#00D632] hover:text-[#00D632] disabled:opacity-50"
+                  >
+                    {isSettlingId === activeMarket.id ? "Settling..." : "Settle"}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <CurveTrader
+              market={activeMarket}
+              isConnected={Boolean(publicKey)}
+              isSubmitting={isSubmitting}
+              onPlaceTrade={handlePlaceTrade}
+              onConnectBurner={connectBurner}
+            />
+          </div>
+        )}
+
+        {route.page === "dashboard" && (
+          <DashboardView
             positions={positions}
             markets={markets}
+            xlmBalance={xlmBalance}
             isSettlingId={isSettlingId}
             isClaimingId={isClaimingId}
             onSettleMarket={handleSettleMarket}
             onClaimPosition={handleClaimPosition}
-            onRollFastMarket={handleRollFastMarket}
-            isRolling={isRolling}
+            onOpenMarket={(id) => navigate(`/market/${id}`)}
           />
-        ) : (
-          <>
-            {/* Category Filters + Quick Launch */}
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(["All", "Fast Round", "Crypto", "Macro"] as const).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
-                      categoryFilter === cat
-                        ? "bg-cyan-400/15 text-cyan-300 ring-1 ring-cyan-400/40"
-                        : "bg-[#111115] text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-              <a
-                href={`https://lab.stellar.org/r/testnet/contract/${APSIS_CONTRACT_ID}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-mono text-[11px] text-zinc-400 hover:text-cyan-400"
-              >
-                Contract: {APSIS_CONTRACT_ID.slice(0, 8)}...{APSIS_CONTRACT_ID.slice(-6)} ↗
-              </a>
-            </div>
-
-            {/* Market Cards Grid */}
-            <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {visibleMarkets.map((m) => {
-                const active = m.id === selectedMarket.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setSelectedMarketId(m.id)}
-                    className={`rounded-xl border p-3.5 text-left transition ${
-                      active
-                        ? "border-cyan-400/70 bg-cyan-500/5 shadow-lg shadow-cyan-500/5"
-                        : "border-zinc-800 bg-[#111115] hover:border-zinc-700"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-xs font-bold text-cyan-400">
-                          #{m.id} {m.symbol}
-                        </span>
-                        {m.category === "Fast Round" && !m.resolved && (
-                          <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-cyan-300">
-                            FAST
-                          </span>
-                        )}
-                        {m.resolved && (
-                          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-300">
-                            SETTLED
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[11px] text-emerald-400">{m.yieldApy}</span>
-                    </div>
-                    <div className="mt-1 text-xs font-medium text-zinc-200 line-clamp-1">
-                      {m.title}
-                    </div>
-                    <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] text-zinc-400">
-                      <span>
-                        Spot: {m.unit}
-                        {m.oracleMedian.toLocaleString(undefined, {
-                          maximumFractionDigits: m.maxPrice < 10 ? 3 : 1,
-                        })}
-                        {m.suffix ?? ""}
-                      </span>
-                      <span className="text-zinc-500">
-                        {m.positionCount ?? 0} trades · {m.bXlm ? `${m.bXlm.toFixed(0)} XLM LP` : "Live"}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Main Trading Area */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-              <div className="lg:col-span-2">
-                <CurveTrader
-                  market={selectedMarket}
-                  isConnected={Boolean(publicKey)}
-                  isSubmitting={isSubmitting}
-                  onPlaceTrade={handlePlaceTrade}
-                  onConnectBurner={connectBurner}
-                />
-              </div>
-
-              {/* Right Sidebar: Quick Positions + On-Chain Pool Health */}
-              <div className="space-y-4">
-                <div className="rounded-2xl border border-zinc-800 bg-[#111115] p-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold text-zinc-100">
-                      Recent Positions ({positions.length})
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => setTab("positions")}
-                      className="text-xs font-medium text-cyan-400 hover:underline"
-                    >
-                      Settle & Claim →
-                    </button>
-                  </div>
-                  {positions.length === 0 ? (
-                    <p className="mt-3 text-xs text-zinc-500">
-                      Pick a quick shape or drag the cyan peak, then click{" "}
-                      <strong>Place Curve Trade</strong>. Try <strong>#6 XLM-5M</strong> to test
-                      live 3-oracle settlement & XLM payout claiming!
-                    </p>
-                  ) : (
-                    <div className="mt-3 space-y-2.5">
-                      {positions.slice(0, 4).map((p) => (
-                        <div
-                          key={p.id}
-                          className="rounded-xl border border-zinc-800 bg-[#09090B] p-3 text-xs"
-                        >
-                          <div className="flex items-center justify-between font-semibold">
-                            <span className="text-cyan-400">
-                              #{p.marketId} {p.marketSymbol}
-                            </span>
-                            <span className="font-mono text-emerald-400">
-                              Peak {p.peakPayout.toFixed(1)} XLM
-                            </span>
-                          </div>
-                          <div className="mt-1 font-mono text-[11px] text-zinc-400">
-                            Pos #{p.positionId} · Stake {p.stake} XLM
-                          </div>
-                          <div className="mt-1 flex justify-between text-[11px] text-zinc-500">
-                            <span>{p.claimed ? "Claimed ✓" : p.createdAt}</span>
-                            {p.txHash && (
-                              <a
-                                href={`https://stellar.expert/explorer/testnet/tx/${p.txHash}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-cyan-400 hover:underline"
-                              >
-                                Explorer ↗
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="rounded-2xl border border-zinc-800 bg-[#111115] p-4 text-xs text-zinc-400">
-                  <h3 className="text-sm font-semibold text-zinc-100">
-                    Live On-Chain Pool Metrics
-                  </h3>
-                  <div className="mt-3 space-y-2 font-mono text-[11px]">
-                    <div className="flex justify-between">
-                      <span className="text-zinc-500">LP Vault Backing</span>
-                      <span className="text-zinc-200">{selectedMarket.bXlm?.toFixed(0) ?? 500} XLM</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-zinc-500">Open Trader Collateral</span>
-                      <span className="text-zinc-200">
-                        {selectedMarket.totalCollateralXlm?.toFixed(2) ?? "0.00"} XLM
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-zinc-500">pm-AMM Decay Factor</span>
-                      <span className="text-cyan-400">
-                        {(selectedMarket.decayRatio * 100).toFixed(1)}%
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-zinc-500">Oracle Circuit Breaker</span>
-                      <span className="text-emerald-400">≤3% Dev · ≤5m Fresh</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </>
         )}
       </main>
     </div>
