@@ -16,19 +16,21 @@ Apsis is a continuous **Split-Normal (skewed Gaussian) distribution prediction m
 
 - **Contract ID:** [`CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO`](https://lab.stellar.org/r/testnet/contract/CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO)
 - **WASM Hash (24,465 bytes optimized):** `0d9c1d56d10184c0a0b92d87809e7240c48c9893ffdd66e3e9edf4134108b607`
-- **Collateral Token (Native XLM SAC):** `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`
+- **Testnet USDC SAC:** [`CAA2VTYN2ZM6VTRXI34KKZRCJQNAITNXGA4ID2T6HRDAZMVJZ7A36JNM`](https://lab.stellar.org/r/testnet/contract/CAA2VTYN2ZM6VTRXI34KKZRCJQNAITNXGA4ID2T6HRDAZMVJZ7A36JNM) (Issuer: `GAN6OUMT5O7APRBUNYE4TG3QNQHBXGWT36X6NRBUQH4ZL6ZXVJOXMOEL`)
+- **Auto-Settlement Cron:** `*/5 * * * *` Cloudflare Worker (`frontend/worker.ts`) resolves expired 5m/15m USDC rounds via 3-oracle median (Coinbase + Kraken + CoinGecko) and rolls fresh rounds.
 
 | Action | Stellar Expert Testnet Explorer |
 |---|---|
 | Upload WASM | [`6eaf0c93...cfa0f`](https://stellar.expert/explorer/testnet/tx/6eaf0c932c833e0a82bff7a0c74452ae6e7aaf36b587bfc24262ba938f2cfa0f) |
-| Deploy Contract | [`c942f51b...efe83`](https://stellar.expert/explorer/testnet/tx/c942f51bcecbaf7b7d96ab97487673a20d8e4256b4630612e30f54c809fefe83) |
-| `init_market` #1 (`XLM-USD`, 500 XLM backing) | [`2391ce32...2b106`](https://stellar.expert/explorer/testnet/tx/2391ce3251a87e3291aa201ec7d310dfbd28891667f55298e5323ae2fac2b106) |
-| `init_market` #2 (`BTC-USD`, 500 XLM backing) | [`9138a703...6f852`](https://stellar.expert/explorer/testnet/tx/9138a703f8c8c3091e1593974b613c38301ebf86b0800ba177ab4e7e8586f852) |
-| `init_market` #3 (`SOL-USD`, 500 XLM backing) | [`d35188bf...bf6a6`](https://stellar.expert/explorer/testnet/tx/d35188bf9de90e4e06c8e677ca577b1a3adf4d5a569663e033d4266f362bf6a6) |
-| `init_market` #4 (`ETH-USD`, 500 XLM backing) | [`1dfb4a68...521da`](https://stellar.expert/explorer/testnet/tx/1dfb4a68aacc71972513f0fd7843668a98e6d778c6f605794c8b0b82740521da) |
-| `init_market` #5 (`FED-BPS`, 500 XLM backing) | [`102223e2...4b9b6b`](https://stellar.expert/explorer/testnet/tx/102223e22bdafe25c578c6d8e560407402713efdacfec2a65ff95770904b9b6b) |
-| `init_market` #6 (`XLM-5M` Fast Round, 300 XLM backing) | [`887ed005...3d8b26`](https://stellar.expert/explorer/testnet/tx/887ed00567858c22429f519710dc6f4904ef71ce573047f7b1cf257e7b3d8b26) |
-| `trade_sized` (Market #1, 10 XLM + 0.3% fee, 64-pt cert) | [`d954bdb5...13df86`](https://stellar.expert/explorer/testnet/tx/d954bdb5826d9c608629d8f6f8e5acca9d410e4efd84b952b188eb024013df86) |
+| Deploy Apsis Contract | [`c942f51b...efe83`](https://stellar.expert/explorer/testnet/tx/c942f51bcecbaf7b7d96ab97487673a20d8e4256b4630612e30f54c809fefe83) |
+| Deploy Testnet USDC SAC | [`4192bae8...125982`](https://stellar.expert/explorer/testnet/tx/4192bae8936427af3ab2e7cc78278c706e731505d03c398b6be042479b125982) |
+| `init_market` #9 (`BTC-5M`, 5,000 USDC backing) | [`3a7db7c0...549d6c`](https://stellar.expert/explorer/testnet/tx/3a7db7c0ca18bba644a893295ad7c8d0818ac565f1fb60bf861a1d664a549d6c) |
+| `init_market` #10 (`SOL-5M`, 5,000 USDC backing) | [`ff036e78...7ce11d`](https://stellar.expert/explorer/testnet/tx/ff036e78dd2955a3cce161d44e6a11aae211d4b428bc0060de0927094f7ce11d) |
+| `init_market` #11 (`XLM-5M`, 5,000 USDC backing) | [`b44ab5d7...a6ddf`](https://stellar.expert/explorer/testnet/tx/b44ab5d7062fea15f2acc28eca08d8df062e7c63778374ab395d40579eaa6ddf) |
+| `init_market` #12 (`ETH-5M`, 5,000 USDC backing) | [`9929739a...6ed1b1`](https://stellar.expert/explorer/testnet/tx/9929739a7ce8d81ecf3b154d3b817ff66edbf565ad4258d7513b40423e6ed1b1) |
+| `init_market` #13 (`BTC-15M`, 5,000 USDC backing) | [`31eb670c...92882e`](https://stellar.expert/explorer/testnet/tx/31eb670cb69bc76c9ebebb6006688ba983434960e35f75c0f75966682292882e) |
+| `init_market` #14 (`FED-BPS`, 5,000 USDC backing) | [`e73fb738...bc2b3`](https://stellar.expert/explorer/testnet/tx/e73fb7385f5d65f4ce63ca07b3df181ec66970e0e9eda398293f80eb1b8bc2b3) |
+| Verified `trade_sized` (64-pt certificate on-chain) | [`d954bdb5...13df86`](https://stellar.expert/explorer/testnet/tx/d954bdb5826d9c608629d8f6f8e5acca9d410e4efd84b952b188eb024013df86) |
 
 ---
 
