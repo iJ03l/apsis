@@ -1,0 +1,10 @@
+target/
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/dist/
+frontend/node_modules/
+math/node_modules/
+.env.local
+.DS_Store
+*.log

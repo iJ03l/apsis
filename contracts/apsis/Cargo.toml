@@ -1,0 +1,16 @@
+[package]
+name = "apsis"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Apsis: Continuous Skewed-Gaussian Distribution Prediction Market AMM on Stellar Soroban (Protocol 30)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = "30.0.0"
+
+[dev-dependencies]
+soroban-sdk = { version = "30.0.0", features = ["testutils"] }
+proptest = "1.5.0"

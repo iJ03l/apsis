@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #09090b;
+  --surface: #111115;
+  --border: #22222a;
+}
+
+body {
+  background-color: var(--bg);
+  color: #f4f4f5;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
