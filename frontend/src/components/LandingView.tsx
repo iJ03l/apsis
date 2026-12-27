@@ -5,7 +5,7 @@ import { type MarketSpec } from "./CurveTrader";
 export function formatCountdown(endTsMs: number, antiSnipeMs: number, resolved?: boolean) {
   if (resolved) return { label: "SETTLED", tone: "muted" as const };
   const rem = endTsMs - Date.now();
-  if (rem <= 0) return { label: "READY TO SETTLE", tone: "amber" as const };
+  if (rem <= 0) return { label: "SETTLING…", tone: "amber" as const };
   if (rem <= antiSnipeMs) {
     const s = Math.ceil(rem / 1000);
     return { label: `LOCKED ${s}s`, tone: "amber" as const };
@@ -15,10 +15,10 @@ export function formatCountdown(endTsMs: number, antiSnipeMs: number, resolved?:
   const secs = totalSec % 60;
   if (mins >= 120) {
     const hrs = Math.floor(mins / 60);
-    return { label: `${hrs}h left`, tone: "live" as const };
+    return { label: `${hrs}h`, tone: "live" as const };
   }
   return {
-    label: `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")} left`,
+    label: `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`,
     tone: "live" as const,
   };
 }
@@ -90,13 +90,13 @@ export function LandingView({
       <section className="pt-10 pb-2 text-center sm:pt-14">
         <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-[#0C0D10] px-4 py-1.5 text-xs font-bold text-[#00D632]">
           <span className="h-2 w-2 rounded-full bg-[#00D632]" />
-          5-Min USDC Markets · Auto-Settled by 3-Oracle Cron
+          Stellar · USDC
         </div>
         <h1 className="mt-5 text-5xl font-black tracking-tight text-white sm:text-7xl">
           Trade the curve.
         </h1>
         <p className="mx-auto mt-3 max-w-md text-base font-medium text-zinc-400">
-          Pick a market. Shape your price range in USDC. Win when spot lands in your curve.
+          Pick a market. Shape your range. Settle in USDC.
         </p>
       </section>
 
@@ -165,17 +165,6 @@ export function LandingView({
                     <p className="mt-1.5 text-xs font-medium text-zinc-400">{m.laymanContext}</p>
                   </div>
                   <MiniCurve market={m} />
-                </div>
-
-                {/* Oracle & Settlement Indication */}
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-[10px] font-semibold text-zinc-500">
-                  <span className="rounded-full bg-zinc-900 px-2 py-0.5 text-zinc-300">
-                    USDC
-                  </span>
-                  <span>
-                    3-Oracle ({m.oracleSources.slice(0, 2).join(" + ")})
-                    {m.spreadPct !== undefined ? ` · ${m.spreadPct.toFixed(2)}% ✓` : ""}
-                  </span>
                 </div>
               </div>
 

@@ -551,7 +551,7 @@ export default function HomePage() {
                 </div>
                 {!activeMarket.resolved && Date.now() >= activeMarket.endTsMs && (
                   <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 font-mono text-[11px] font-bold text-amber-300">
-                    Settling via 3-Oracle Cron…
+                    Settling…
                   </span>
                 )}
               </div>

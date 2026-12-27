@@ -211,11 +211,11 @@ export function CurveTrader({
 
   return (
     <div className="rounded-3xl bg-black p-5 text-white shadow-2xl sm:p-6">
-      {/* Market Context & Oracle Indication */}
+      {/* Market Context */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-900 pb-3.5 text-xs">
         <p className="font-medium text-zinc-300">{market.laymanContext}</p>
         <span className="rounded-full bg-zinc-900 px-3 py-1 font-mono text-[11px] text-zinc-400">
-          Settler: 3-Oracle Relay ({market.oracleSources.slice(0, 2).join(" + ")})
+          {market.oracleSources.slice(0, 2).join(" · ")}
         </span>
       </div>
 
@@ -495,11 +495,11 @@ export function CurveTrader({
           className="mt-5 w-full rounded-full bg-[#00D632] py-3.5 text-sm font-black text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-zinc-900 disabled:text-zinc-500"
         >
           {market.resolved
-            ? "Market Settled — Claim Below"
+            ? "Settled"
             : isExpired
-              ? "Round Ended — Settling via 3-Oracle Cron…"
+              ? "Settling…"
               : isSubmitting
-                ? "Confirming on Stellar..."
+                ? "Confirming…"
                 : `Place Trade · $${stake} USDC`}
         </button>
       )}

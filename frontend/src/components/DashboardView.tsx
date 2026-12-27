@@ -172,11 +172,11 @@ export function TradeHistoryCard({
                 {!market?.resolved ? (
                   market && Date.now() >= market.endTsMs ? (
                     <span className="font-mono text-[11px] font-semibold text-amber-300">
-                      Settling via Cron…
+                      Settling…
                     </span>
                   ) : (
                     <span className="font-mono text-[11px] font-semibold text-zinc-500">
-                      Auto-settles
+                      Live
                     </span>
                   )
                 ) : pos.claimed ? (
