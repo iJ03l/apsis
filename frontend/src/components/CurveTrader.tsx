@@ -43,6 +43,7 @@ export interface PlacedPosition {
   txHash?: string;
   claimTxHash?: string;
   claimedPayout?: number;
+  onChainPayout?: number;
   claimed?: boolean;
   createdAt: string;
 }

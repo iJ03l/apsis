@@ -269,7 +269,9 @@ export default {
       const count = Number(scValToNative(simCount.result.retval));
 
       const nowMs = Date.now();
-      const checkStart = Math.max(1, count - 8);
+      const checkStart = Math.max(1, count - 25);
+      const loaded: { id: number; sym: string; resolved: boolean; endTs: number }[] = [];
+
       for (let id = checkStart; id <= count; id++) {
         const readTx = new TransactionBuilder(account, {
           fee: "100",
@@ -281,12 +283,26 @@ export default {
         const simM = await server.simulateTransaction(readTx);
         if (rpc.Api.isSimulationError(simM) || !simM.result) continue;
         const m: any = scValToNative(simM.result.retval);
-        const sym = String(m.symbol);
-        const endTs = Number(m.end_ts_ms);
-        if (!m.resolved && nowMs >= endTs && (sym.endsWith("-5M") || sym.endsWith("-15M"))) {
-          await resolveMarketOnChain(env.DEPLOYER_SECRET, id, sym, prices);
-          const dur = sym.endsWith("-15M") ? 15 : 5;
-          await createFastUsdcMarket(env.DEPLOYER_SECRET, sym, dur, prices);
+        loaded.push({
+          id,
+          sym: String(m.symbol),
+          resolved: Boolean(m.resolved),
+          endTs: Number(m.end_ts_ms),
+        });
+      }
+
+      const activeSymbols = new Set(
+        loaded.filter((m) => !m.resolved && nowMs < m.endTs).map((m) => m.sym),
+      );
+
+      for (const m of loaded) {
+        if (!m.resolved && nowMs >= m.endTs && (m.sym.endsWith("-5M") || m.sym.endsWith("-15M"))) {
+          await resolveMarketOnChain(env.DEPLOYER_SECRET, m.id, m.sym, prices);
+          if (!activeSymbols.has(m.sym)) {
+            const dur = m.sym.endsWith("-15M") ? 15 : 5;
+            await createFastUsdcMarket(env.DEPLOYER_SECRET, m.sym, dur, prices);
+            activeSymbols.add(m.sym);
+          }
         }
       }
     } catch {

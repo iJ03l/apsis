@@ -8,6 +8,7 @@ import { useWallet } from "@/context/WalletContext";
 import { decayedK, type CurveParams } from "@/lib/amm";
 import {
   fetchAllUsdcMarketsOnChain,
+  fetchPositionOnChain,
   submitClaimOnTestnet,
   submitTradeSizedOnTestnet,
   type OnChainMarket,
@@ -212,13 +213,20 @@ export default function HomePage() {
     [publicKey],
   );
 
+  const positionsRef = React.useRef<PlacedPosition[]>([]);
+  positionsRef.current = positions;
+  const positionMarketKey = Array.from(new Set(positions.map((p) => p.marketId)))
+    .sort((a, b) => a - b)
+    .join(",");
+
   const syncLiveData = useCallback(async () => {
     try {
+      const extraIds = Array.from(new Set(positionsRef.current.map((p) => p.marketId)));
       const [priceRes, onChain] = await Promise.all([
         fetch("/api/prices")
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
-        fetchAllUsdcMarketsOnChain().catch(() => []),
+        fetchAllUsdcMarketsOnChain(extraIds).catch(() => []),
       ]);
       const livePrices = priceRes?.prices ?? {};
       if (onChain.length > 0) {
@@ -229,17 +237,59 @@ export default function HomePage() {
             return b.id - a.id;
           });
         setMarkets(mapped);
+
+        // Sync exact on-chain claimed state & payout for any user positions on resolved markets
+        const marketById = new Map(mapped.map((m) => [m.id, m]));
+        const toCheck = positionsRef.current.filter(
+          (p) => !p.claimed && marketById.get(p.marketId)?.resolved,
+        );
+        if (toCheck.length > 0) {
+          const checks = await Promise.allSettled(
+            toCheck.map((p) => fetchPositionOnChain(p.marketId, p.positionId)),
+          );
+          const updates = new Map<string, { claimed: boolean; payout: number }>();
+          checks.forEach((res, idx) => {
+            if (res.status !== "fulfilled") return;
+            const onP = res.value;
+            const orig = toCheck[idx];
+            const m = marketById.get(orig.marketId);
+            if (!m || m.outcome === undefined) return;
+            // Exact on-chain formula: max(0, collateral + k * (g(X) - f(X)))
+            const sF = m.outcome < onP.fromMu ? onP.fromSigma * (1 - onP.fromSkew) : onP.fromSigma * (1 + onP.fromSkew);
+            const sT = m.outcome < onP.toMu ? onP.toSigma * (1 - onP.toSkew) : onP.toSigma * (1 + onP.toSkew);
+            const inv = 1 / Math.sqrt(2 * Math.PI);
+            const fX = (inv / onP.fromSigma) * Math.exp(-0.5 * Math.pow((m.outcome - onP.fromMu) / sF, 2));
+            const gX = (inv / onP.toSigma) * Math.exp(-0.5 * Math.pow((m.outcome - onP.toMu) / sT, 2));
+            // On-chain pnl_stroops = p.k * (gX - fX), and onP.k = p.k / 1e9, so pnl_usdc = onP.k * (1e9 / 1e7) * (gX - fX)
+            const exactPayout = Math.max(0, onP.collateralUsdc + onP.k * 100 * (gX - fX));
+            updates.set(orig.id, { claimed: onP.claimed, payout: exactPayout });
+          });
+          if (updates.size > 0) {
+            savePositions((prev) =>
+              prev.map((p) => {
+                const u = updates.get(p.id);
+                if (!u) return p;
+                return {
+                  ...p,
+                  claimed: p.claimed || u.claimed,
+                  claimedPayout: u.claimed ? (p.claimedPayout ?? u.payout) : p.claimedPayout,
+                  onChainPayout: u.payout,
+                };
+              }),
+            );
+          }
+        }
       }
     } catch {
       // keep existing
     }
-  }, []);
+  }, [savePositions]);
 
   useEffect(() => {
     syncLiveData();
     const timer = setInterval(syncLiveData, 20_000);
     return () => clearInterval(timer);
-  }, [syncLiveData]);
+  }, [syncLiveData, positionMarketKey]);
 
   const activeMarket =
     route.page === "market"

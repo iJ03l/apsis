@@ -103,15 +103,61 @@ export async function fetchMarketOnChain(marketId: number): Promise<OnChainMarke
   };
 }
 
-export async function fetchAllUsdcMarketsOnChain(): Promise<OnChainMarket[]> {
+export interface OnChainPosition {
+  id: number;
+  marketId: number;
+  trader: string;
+  fromMu: number;
+  fromSigma: number;
+  fromSkew: number;
+  toMu: number;
+  toSigma: number;
+  toSkew: number;
+  k: number;
+  collateralUsdc: number;
+  claimed: boolean;
+}
+
+export async function fetchPositionOnChain(
+  marketId: number,
+  positionId: number,
+): Promise<OnChainPosition> {
+  const p = await simulateRead("get_position", [
+    nativeToScVal(BigInt(marketId), { type: "u64" }),
+    nativeToScVal(BigInt(positionId), { type: "u64" }),
+  ]);
+  return {
+    id: Number(p.id),
+    marketId: Number(p.market_id),
+    trader: String(p.trader),
+    fromMu: Number(p.from_mu) / SCALE,
+    fromSigma: Number(p.from_sigma) / SCALE,
+    fromSkew: Number(p.from_skew) / SCALE,
+    toMu: Number(p.to_mu) / SCALE,
+    toSigma: Number(p.to_sigma) / SCALE,
+    toSkew: Number(p.to_skew) / SCALE,
+    k: Number(p.k) / SCALE,
+    collateralUsdc: Number(p.collateral) / 10_000_000,
+    claimed: Boolean(p.claimed),
+  };
+}
+
+export async function fetchAllUsdcMarketsOnChain(
+  extraMarketIds: number[] = [],
+): Promise<OnChainMarket[]> {
   const count = await fetchMarketCountOnChain();
-  const start = Math.max(1, count - 12);
-  const ids = Array.from({ length: count - start + 1 }, (_, i) => start + i);
+  const start = Math.max(1, count - 16);
+  const idSet = new Set<number>();
+  for (let id = start; id <= count; id++) idSet.add(id);
+  for (const id of extraMarketIds) {
+    if (id >= 1 && id <= count) idSet.add(id);
+  }
+  const ids = Array.from(idSet);
   const results = await Promise.allSettled(ids.map((id) => fetchMarketOnChain(id)));
   return results
     .filter((r): r is PromiseFulfilledResult<OnChainMarket> => r.status === "fulfilled")
     .map((r) => r.value)
-    .filter((m) => m.token === USDC_SAC);
+    .filter((m) => m.token === USDC_SAC || extraMarketIds.includes(m.id));
 }
 
 async function signAndSendPrepared(params: {

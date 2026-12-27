@@ -13,6 +13,14 @@ export function getPositionOutcome(pos: PlacedPosition, market?: MarketSpec) {
     };
   }
   if (market?.resolved && market.outcome !== undefined) {
+    if (pos.onChainPayout !== undefined) {
+      const net = pos.onChainPayout - pos.stake;
+      return {
+        role: net >= 0 ? ("WIN" as const) : ("LOSS" as const),
+        payout: pos.onChainPayout,
+        net,
+      };
+    }
     const spot = market.outcome;
     const estDelta = splitNormalPdf(spot, pos.to) - splitNormalPdf(spot, pos.from);
     const estPayout = Math.max(0, pos.stake + (pos.peakPayout - pos.stake) * Math.sign(estDelta) * 0.5);
