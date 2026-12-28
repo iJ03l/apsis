@@ -170,13 +170,19 @@ export function LandingView({
 
               <div className="mt-5 flex items-end justify-between border-t border-zinc-900 pt-3.5">
                 <div>
-                  <div className="text-[10px] font-bold uppercase text-zinc-500">Live Spot</div>
+                  <div className="text-[10px] font-bold uppercase text-zinc-500">
+                    {m.tradingHalted ? "Status" : "Live Spot"}
+                  </div>
                   <div className="font-mono text-2xl font-black tracking-tight text-white">
-                    {fmt(m, m.oracleMedian)}
+                    {m.tradingHalted
+                      ? "Paused"
+                      : m.livePriceAvailable
+                        ? fmt(m, m.oracleMedian)
+                        : "Unavailable"}
                   </div>
                 </div>
                 <span className="rounded-full bg-[#00D632] px-4 py-1.5 text-xs font-black text-black transition group-hover:brightness-110">
-                  Trade →
+                  {m.tradingHalted ? "View" : "Trade →"}
                 </span>
               </div>
             </button>

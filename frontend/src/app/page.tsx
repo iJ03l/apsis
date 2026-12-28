@@ -148,6 +148,7 @@ function mapOnChainToSpec(
     outcome: m.outcome,
     voided: m.voided,
     tradingHalted: m.tradingHalted || m.symbol === "FED-BPS",
+    livePriceAvailable: liveMedian !== null && m.symbol !== "FED-BPS",
     bUsdc: m.bUsdc,
     totalCollateralUsdc: m.totalCollateralUsdc,
     positionCount: m.positionCount,
@@ -239,7 +240,12 @@ export default function HomePage() {
       const extraIds = Array.from(new Set(positionsRef.current.map((p) => p.marketId)));
       const [priceRes, onChain] = await Promise.all([
         fetch("/api/prices")
-          .then((r) => (r.ok ? r.json() : null))
+          .then(async (r) => {
+            if (!r.ok) return null;
+            const contentType = r.headers.get("content-type") || "";
+            if (!contentType.includes("application/json")) return null;
+            return r.json();
+          })
           .catch(() => null),
         fetchAllUsdcMarketsOnChain(extraIds).catch(() => []),
       ]);
@@ -466,6 +472,7 @@ export default function HomePage() {
   };
 
   const fmtSpot = (m: MarketSpec) => {
+    if (!m.livePriceAvailable) return "Unavailable";
     const d = m.maxPrice < 10 ? 3 : m.maxPrice < 500 ? 1 : 0;
     return `${m.unit}${m.oracleMedian.toLocaleString(undefined, {
       minimumFractionDigits: d,

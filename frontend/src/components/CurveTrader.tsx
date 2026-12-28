@@ -26,6 +26,7 @@ export interface MarketSpec {
   outcome?: number;
   voided?: boolean;
   tradingHalted?: boolean;
+  livePriceAvailable?: boolean;
   bUsdc?: number;
   totalCollateralUsdc?: number;
   positionCount?: number;
@@ -238,9 +239,11 @@ export function CurveTrader({
       {/* Market Context */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-900 pb-3.5 text-xs">
         <p className="font-medium text-zinc-300">{market.laymanContext}</p>
-        <span className="rounded-full bg-zinc-900 px-3 py-1 font-mono text-[11px] text-zinc-400">
-          {market.oracleSources.slice(0, 2).join(" · ")}
-        </span>
+        {market.oracleSources.length > 0 && (
+          <span className="rounded-full bg-zinc-900 px-3 py-1 font-mono text-[11px] text-zinc-400">
+            {market.oracleSources.slice(0, 2).join(" · ")}
+          </span>
+        )}
       </div>
 
       {/* Presets + Toggle */}
@@ -311,7 +314,7 @@ export function CurveTrader({
             strokeWidth="1"
           />
 
-          {market.oracleMedian >= market.minPrice && market.oracleMedian <= market.maxPrice && (
+          {market.livePriceAvailable && market.oracleMedian >= market.minPrice && market.oracleMedian <= market.maxPrice && (
             <g>
               <line
                 x1={toX(market.oracleMedian)}
@@ -432,18 +435,27 @@ export function CurveTrader({
 
       {/* Plain-English What You Gain / What You Lose */}
       <div className="mt-4 rounded-2xl border border-zinc-900 bg-[#0A0A0C] p-4 text-xs leading-relaxed text-zinc-300">
-        You&apos;re predicting <strong className="text-white">{market.symbol}</strong> finishes near{" "}
-        <strong className="font-mono text-[#00D632]">{fmt(mu)}</strong>. If it lands there, you gain{" "}
-        <strong className="font-mono text-[#00D632]">+${netGain.toFixed(2)} USDC</strong> (total{" "}
-        <span className="font-mono text-white">${quote.peakPayout.toFixed(2)}</span>). Anywhere
-        outside{" "}
-        <span className="font-mono text-white">
-          {quote.breakEvenLow !== null && quote.breakEvenHigh !== null
-            ? `${fmt(quote.breakEvenLow)}–${fmt(quote.breakEvenHigh)}`
-            : "your range"}
-        </span>
-        , your loss is strictly capped at{" "}
-        <strong className="font-mono text-rose-400">-${quote.maxLoss.toFixed(2)} USDC</strong>.
+        {market.tradingHalted || market.voided ? (
+          <>
+            Trading on <strong className="text-white">{market.symbol}</strong> is paused. No new
+            stakes can be placed on this market.
+          </>
+        ) : (
+          <>
+            You&apos;re predicting <strong className="text-white">{market.symbol}</strong> finishes near{" "}
+            <strong className="font-mono text-[#00D632]">{fmt(mu)}</strong>. If it lands there, you gain{" "}
+            <strong className="font-mono text-[#00D632]">+${netGain.toFixed(2)} USDC</strong> (total{" "}
+            <span className="font-mono text-white">${quote.peakPayout.toFixed(2)}</span>). Anywhere
+            outside{" "}
+            <span className="font-mono text-white">
+              {quote.breakEvenLow !== null && quote.breakEvenHigh !== null
+                ? `${fmt(quote.breakEvenLow)} to ${fmt(quote.breakEvenHigh)}`
+                : "your range"}
+            </span>
+            , your loss is strictly capped at{" "}
+            <strong className="font-mono text-rose-400">-${quote.maxLoss.toFixed(2)} USDC</strong>.
+          </>
+        )}
       </div>
 
       {/* Skew & Stake */}
@@ -501,7 +513,15 @@ export function CurveTrader({
       </div>
 
       {/* Primary Action */}
-      {!isConnected ? (
+      {market.tradingHalted || market.voided ? (
+        <button
+          type="button"
+          disabled
+          className="mt-5 w-full rounded-full bg-zinc-900 py-3.5 text-sm font-black text-zinc-500"
+        >
+          {market.voided ? "Refunds open" : "Trading paused"}
+        </button>
+      ) : !isConnected ? (
         <button
           type="button"
           onClick={onOpenConnect}
