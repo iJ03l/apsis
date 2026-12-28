@@ -893,6 +893,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "max_liability"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "mu"
                     },
                     "val": {
@@ -981,6 +989,22 @@
                   },
                   {
                     "key": {
+                      "symbol": "trading_halted"
+                    },
+                    "val": {
+                      "bool": false
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "voided"
+                    },
+                    "val": {
+                      "bool": false
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "yield_accrued"
                     },
                     "val": {
@@ -993,7 +1017,7 @@
           },
           "ext": "v0"
         },
-        "live_until": 4095
+        "live_until": 6311999
       },
       {
         "entry": {
@@ -1100,6 +1124,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "max_payout"
+                    },
+                    "val": {
+                      "i128": "1580832337"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "to_mu"
                     },
                     "val": {
@@ -1136,7 +1168,7 @@
           },
           "ext": "v0"
         },
-        "live_until": 4095
+        "live_until": 6311999
       },
       {
         "entry": {
@@ -1243,6 +1275,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "max_payout"
+                    },
+                    "val": {
+                      "i128": "581923342"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "to_mu"
                     },
                     "val": {
@@ -1279,7 +1319,7 @@
           },
           "ext": "v0"
         },
-        "live_until": 4095
+        "live_until": 6311999
       },
       {
         "entry": {
@@ -1315,7 +1355,7 @@
           },
           "ext": "v0"
         },
-        "live_until": 4095
+        "live_until": 6311999
       },
       {
         "entry": {
@@ -1640,7 +1680,7 @@
           },
           "ext": "v0"
         },
-        "live_until": 4095
+        "live_until": 6311999
       }
     ]
   },

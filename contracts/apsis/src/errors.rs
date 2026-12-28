@@ -24,4 +24,10 @@ pub enum ApsisError {
     InsufficientOracleSources = 18,
     MathOverflow = 19,
     NothingToWithdraw = 20,
+    MarketNotExpired = 21,
+    MarketVoided = 22,
+    RefundNotReady = 23,
+    TradingHalted = 24,
+    OracleTimestampInFuture = 25,
+    DuplicateOracleSource = 26,
 }

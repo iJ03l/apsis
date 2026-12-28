@@ -37,7 +37,7 @@ pub struct Market {
     pub accrued_fees: i128,
     /// Time-decayed cash released for LP withdrawal (stroops)
     pub released_cash: i128,
-    /// Simulated/accrued yield earned on idle vault backing (stroops)
+    /// Yield deposited by admin on idle vault backing (stroops)
     pub yield_accrued: i128,
     /// Total number of positions opened
     pub position_count: u64,
@@ -45,6 +45,12 @@ pub struct Market {
     pub resolved: bool,
     /// Resolved outcome X (scaled by 1e9)
     pub outcome: i128,
+    /// Upper bound on unpaid trader payouts or refunds (stroops)
+    pub max_liability: i128,
+    /// True when the market was cancelled and traders can reclaim stake plus fee
+    pub voided: bool,
+    /// When true, trade_sized is rejected
+    pub trading_halted: bool,
 }
 
 #[contracttype]
@@ -68,6 +74,20 @@ pub struct Position {
     /// Timestamp when position was opened (ms)
     pub created_ts_ms: u64,
     pub claimed: bool,
+    /// Conservative upper bound on settlement payout (stroops)
+    pub max_payout: i128,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MarketSummary {
+    pub id: u64,
+    pub symbol: String,
+    pub resolved: bool,
+    pub voided: bool,
+    pub trading_halted: bool,
+    pub end_ts_ms: u64,
+    pub position_count: u64,
 }
 
 #[contracttype]

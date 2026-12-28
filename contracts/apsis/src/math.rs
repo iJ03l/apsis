@@ -268,6 +268,35 @@ pub fn verify_max_loss_certificate(
     Ok(())
 }
 
+/// Conservative upper bound on settlement payout: collateral + k_pos * max(g(x)).
+/// Uses g(x) - f(x) <= g(x) and the split-normal peak 1 / (sqrt(2 pi) * sigma_min_side).
+pub fn max_position_payout(
+    collateral: i128,
+    k_pos: i128,
+    to_sigma: i128,
+    to_skew: i128,
+) -> Result<i128, ApsisError> {
+    if collateral < 0 || k_pos <= 0 {
+        return Err(ApsisError::InvalidParams);
+    }
+    if to_sigma < MIN_SIGMA {
+        return Err(ApsisError::SigmaBelowMin);
+    }
+    if to_skew < -MAX_SKEW || to_skew > MAX_SKEW {
+        return Err(ApsisError::SkewOutOfRange);
+    }
+    let abs_skew = if to_skew < 0 { -to_skew } else { to_skew };
+    let min_side = fp_mul(to_sigma, SCALE - abs_skew)?;
+    if min_side <= 0 {
+        return Err(ApsisError::SigmaBelowMin);
+    }
+    let max_g = fp_div(INV_SQRT_2PI, min_side)?;
+    let max_pnl = fp_mul(k_pos, max_g)?;
+    collateral
+        .checked_add(if max_pnl > 0 { max_pnl } else { 0 })
+        .ok_or(ApsisError::MathOverflow)
+}
+
 /// Estimates required collateral (max loss) over a 64-point grid + curvature slack.
 #[allow(clippy::too_many_arguments)]
 pub fn quote_max_loss(
