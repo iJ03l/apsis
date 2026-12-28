@@ -1,6 +1,9 @@
 import React, { useState } from "react";
+import { APSIS_LEGACY_CONTRACT_ID } from "@/lib/stellar";
 import { type MarketSpec, type PlacedPosition } from "./CurveTrader";
 import { ShareCardModal } from "./ShareCardModal";
+
+const posContractId = (p: PlacedPosition) => p.contractId ?? APSIS_LEGACY_CONTRACT_ID;
 
 export function getPositionOutcome(pos: PlacedPosition, market?: MarketSpec) {
   if (pos.claimed && pos.claimedPayout !== undefined) {
@@ -51,7 +54,7 @@ export function TradeHistoryCard({
   isClaimingId: string | null;
   onSettleMarket: (marketId: number, symbol: string) => Promise<void>;
   onClaimPosition: (pos: PlacedPosition) => Promise<void>;
-  onOpenMarket: (marketId: number) => void;
+  onOpenMarket: (marketId: number, contractId?: string) => void;
 }) {
   const [filter, setFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
   const [sharing, setSharing] = useState<{
@@ -61,9 +64,7 @@ export function TradeHistoryCard({
   } | null>(null);
 
   const marketFor = (p: PlacedPosition) =>
-    markets.find(
-      (m) => m.id === p.marketId && (!p.contractId || m.contractId === p.contractId),
-    );
+    markets.find((m) => m.id === p.marketId && m.contractId === posContractId(p));
   const evaluated = positions.map((p) => ({
     pos: p,
     market: marketFor(p),
@@ -123,7 +124,7 @@ export function TradeHistoryCard({
                 <div>
                   <button
                     type="button"
-                    onClick={() => onOpenMarket(pos.marketId)}
+                    onClick={() => onOpenMarket(pos.marketId, posContractId(pos))}
                     className="font-mono text-sm font-bold text-white hover:text-[#00D632]"
                   >
                     {pos.marketSymbol} #{pos.marketId}
@@ -241,12 +242,10 @@ export function DashboardView({
   isClaimingId: string | null;
   onSettleMarket: (marketId: number, symbol: string) => Promise<void>;
   onClaimPosition: (pos: PlacedPosition) => Promise<void>;
-  onOpenMarket: (marketId: number) => void;
+  onOpenMarket: (marketId: number, contractId?: string) => void;
 }) {
   const marketFor = (p: PlacedPosition) =>
-    markets.find(
-      (m) => m.id === p.marketId && (!p.contractId || m.contractId === p.contractId),
-    );
+    markets.find((m) => m.id === p.marketId && m.contractId === posContractId(p));
   const evaluated = positions.map((p) => ({
     pos: p,
     market: marketFor(p),

@@ -4,31 +4,32 @@ Apsis is a Stellar testnet app for people who want to bet on **where** a price w
 
 You choose a short crypto market, drag a curve toward the price you expect, and stake test USDC. Your loss cannot exceed that stake. If the real settlement price lands near your curve, you can receive more than you staked. If it lands far away, you lose the stake.
 
-**Worked example.** Bitcoin is trading near 48,000. You open BTC-5M, stake 25 USDC, and center a tight curve at 48,200. After five minutes the keeper reads live prices from Coinbase, Kraken, and CoinGecko. If at least two of those prices are fresh, the market settles at the median. You claim in USDC. If the feeds are down, Apsis does not invent a price. On the new contract, if the market still cannot settle 30 minutes after expiry, you can reclaim your stake and fee.
+**Worked example.** Bitcoin is trading near 48,000. You open BTC-5M, stake 25 USDC, and center a tight curve at 48,200. After five minutes the keeper reads live prices from Coinbase, Kraken, and CoinGecko. If at least two of those prices are fresh, the market settles at the median. You claim in USDC. If the feeds are down, Apsis does not invent a price. If the market still cannot settle 30 minutes after expiry, you can reclaim your stake and fee.
 
-[Live app](https://apsis-web.idahorjoel.workers.dev) · [Current testnet contract](https://lab.stellar.org/r/testnet/contract/CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO)
+[Live app](https://apsis-web.idahorjoel.workers.dev) · [Active testnet contract (v2)](https://lab.stellar.org/r/testnet/contract/CBGSDEUF4XC56Q2NUKK3MQITNDKIB4BRKLAE7NXYOMWEWGETHAZM63UF)
 
-This is unaudited testnet software. Joel deploys contract and Worker updates himself. See [docs/DEPLOY.md](docs/DEPLOY.md).
+This is unaudited testnet software. See [docs/DEPLOY.md](docs/DEPLOY.md) for deployment and TTL maintenance steps.
 
 ## What the live app does today
 
 - Rolling USDC markets: `BTC-5M`, `ETH-5M`, `SOL-5M`, `XLM-5M`, `BTC-15M`.
 - Traders connect Freighter, Varial, or a local testnet burner key. The burner is a real testnet account funded by Friendbot, not a fake login.
 - Prices shown in the UI come from `/api/prices`. That endpoint returns only live Coinbase, Kraken, and CoinGecko quotes. If a source fails, it is omitted. Nothing is filled in with a hardcoded number.
-- `FED-BPS` has no free live data source. New trading on that market is disabled. The old contract cannot refund it. The new contract can void it after the refund window.
+- `FED-BPS` has no free live data source. New trading on that market is disabled.
 - Settlement uses the median of at least two real prices. One surviving feed is not enough.
 
-The current deployed contract is `CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO`. It cannot be upgraded. Existing users still settle and claim there. The code in this repo is the next contract: it enforces expiry and oracle freshness on-chain, extends storage TTL, reserves vault funds for unpaid trader payouts, and adds a refund path.
+New rolling rounds run on contract `CBGSDEUF4XC56Q2NUKK3MQITNDKIB4BRKLAE7NXYOMWEWGETHAZM63UF` (v2), which enforces expiry and oracle freshness on-chain, extends storage TTL, reserves vault funds for unpaid trader payouts, and supports refunds via `void_market()`. Existing positions from earlier rounds stay claimable on legacy contract `CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO` (v1), which cannot be upgraded and whose storage TTL has been extended.
 
 ## Current testnet deployment
 
 - **App:** https://apsis-web.idahorjoel.workers.dev
 - **Price API:** https://apsis-web.idahorjoel.workers.dev/api/prices
-- **Contract:** `CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO`
+- **Active Contract (v2):** `CBGSDEUF4XC56Q2NUKK3MQITNDKIB4BRKLAE7NXYOMWEWGETHAZM63UF` (deploy tx `e288e9c3f6d7edd2d814eef10f58d6e859bb995ff73f34ce9beeaba40b14d541`, WASM hash `ae22595546db190228731b4471ac158046767c0efbd538f46fa03bf2f5635f4e`, 29,718 bytes)
+- **Legacy Contract (v1 claims):** `CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO`
 - **Test USDC SAC:** `CAA2VTYN2ZM6VTRXI34KKZRCJQNAITNXGA4ID2T6HRDAZMVJZ7A36JNM` (issuer `GAN6OUMT5O7APRBUNYE4TG3QNQHBXGWT36X6NRBUQH4ZL6ZXVJOXMOEL`)
 - **Cron:** `*/5 * * * *` on the Cloudflare Worker in `frontend/worker.ts`
 
-USDC markets 9 through 14 were the first USDC rounds. Later rolling rounds reuse the same contract. `XLM-USD` market 1 is an older XLM-token market with unclaimed positions and ends on 3 Jan 2027.
+Legacy USDC markets 9 through 14 and `XLM-USD` market 1 (ending 3 Jan 2027, 3 positions) remain readable and claimable on the legacy contract. New 5m and 15m rolling rounds run on the active v2 contract.
 
 ## How a trade works
 

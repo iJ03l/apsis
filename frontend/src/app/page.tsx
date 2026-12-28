@@ -7,12 +7,16 @@ import { WalletModal } from "@/components/WalletModal";
 import { useWallet } from "@/context/WalletContext";
 import { decayedK, type CurveParams } from "@/lib/amm";
 import {
+  APSIS_CONTRACT_ID,
+  APSIS_LEGACY_CONTRACT_ID,
   fetchAllUsdcMarketsOnChain,
   fetchPositionOnChain,
   submitClaimOnTestnet,
   submitTradeSizedOnTestnet,
   type OnChainMarket,
 } from "@/lib/stellar";
+
+const posContractId = (p: PlacedPosition) => p.contractId ?? APSIS_LEGACY_CONTRACT_ID;
 
 type Route =
   | { page: "landing" }
@@ -251,31 +255,32 @@ export default function HomePage() {
       ]);
       const livePrices = priceRes?.prices ?? {};
       if (onChain.length > 0) {
+        const nowMs = Date.now();
+        const rank = (m: MarketSpec) => {
+          if (m.resolved || m.voided) return 3;
+          if (m.contractId === APSIS_CONTRACT_ID && !m.tradingHalted && nowMs < m.endTsMs) return 0;
+          if (m.contractId === APSIS_CONTRACT_ID) return 1;
+          return 2;
+        };
         const mapped = onChain
           .map((m) => mapOnChainToSpec(m, livePrices))
           .sort((a, b) => {
-            if (a.resolved !== b.resolved) return a.resolved ? 1 : -1;
+            const diff = rank(a) - rank(b);
+            if (diff !== 0) return diff;
             return b.id - a.id;
           });
         setMarkets(mapped);
 
         // Sync exact on-chain claimed state & payout for any user positions on resolved markets
-        const marketById = new Map(mapped.map((m) => [m.id, m]));
         const toCheck = positionsRef.current.filter((p) => {
-          const m = mapped.find(
-            (mk) =>
-              mk.id === p.marketId && (!p.contractId || mk.contractId === p.contractId),
-          );
+          const cid = posContractId(p);
+          const m = mapped.find((mk) => mk.id === p.marketId && mk.contractId === cid);
           return !p.claimed && Boolean(m?.resolved || m?.voided);
         });
         if (toCheck.length > 0) {
-            const checks = await Promise.allSettled(
+          const checks = await Promise.allSettled(
             toCheck.map((p) =>
-              fetchPositionOnChain(
-                p.marketId,
-                p.positionId,
-                p.contractId ?? marketById.get(p.marketId)?.contractId,
-              ),
+              fetchPositionOnChain(p.marketId, p.positionId, posContractId(p)),
             ),
           );
           const updates = new Map<string, { claimed: boolean; payout: number }>();
@@ -283,10 +288,8 @@ export default function HomePage() {
             if (res.status !== "fulfilled") return;
             const onP = res.value;
             const orig = toCheck[idx];
-            const m = mapped.find(
-              (mk) =>
-                mk.id === orig.marketId && (!orig.contractId || mk.contractId === orig.contractId),
-            );
+            const cid = posContractId(orig);
+            const m = mapped.find((mk) => mk.id === orig.marketId && mk.contractId === cid);
             if (!m) return;
             if (m.voided) {
               updates.set(orig.id, {
@@ -335,10 +338,10 @@ export default function HomePage() {
 
   const activeMarket =
     route.page === "market"
-      ? markets.find(
-          (m) =>
-            m.id === route.marketId && (!route.contractId || m.contractId === route.contractId),
-        ) ?? markets[0]
+      ? (route.contractId
+          ? markets.find((m) => m.id === route.marketId && m.contractId === route.contractId)
+          : markets.find((m) => m.id === route.marketId && m.contractId === APSIS_CONTRACT_ID) ??
+            markets.find((m) => m.id === route.marketId)) ?? markets[0]
       : markets[0];
 
   const handlePlaceTrade = async (
@@ -429,7 +432,7 @@ export default function HomePage() {
         signExternal: mode === "freighter" ? signExternalTx : undefined,
         marketId: pos.marketId,
         positionId: pos.positionId,
-        contractId: pos.contractId ?? markets.find((m) => m.id === pos.marketId)?.contractId,
+        contractId: posContractId(pos),
       });
       savePositions((prev) =>
         prev.map((p) =>
@@ -463,7 +466,7 @@ export default function HomePage() {
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || "Failed to launch round");
       await syncLiveData();
-      if (data.marketId) navigate(`/market/${data.marketId}`);
+      if (data.marketId) navigate(`/market/${APSIS_CONTRACT_ID}/${data.marketId}`);
     } catch (e) {
       setToast({ msg: e instanceof Error ? e.message : String(e), kind: "err" });
     } finally {
@@ -519,11 +522,9 @@ export default function HomePage() {
                 Dashboard
                 {(() => {
                   const openCount = positions.filter((p) => {
-                    const m = markets.find(
-                      (mk) =>
-                        mk.id === p.marketId && (!p.contractId || mk.contractId === p.contractId),
-                    );
-                    return !p.claimed && !m?.resolved;
+                    const cid = posContractId(p);
+                    const m = markets.find((mk) => mk.id === p.marketId && mk.contractId === cid);
+                    return !p.claimed && !m?.resolved && !m?.voided;
                   }).length;
                   return openCount > 0 ? (
                     <span className="rounded-full bg-[#00D632] px-1.5 text-[10px] font-black text-black">
@@ -676,16 +677,20 @@ export default function HomePage() {
               positions={positions.filter(
                 (p) =>
                   p.marketId === activeMarket.id &&
-                  (!p.contractId || p.contractId === activeMarket.contractId),
+                  posContractId(p) === activeMarket.contractId,
               )}
               markets={markets}
               isSettlingId={isSettlingId}
               isClaimingId={isClaimingId}
               onSettleMarket={handleSettleMarket}
               onClaimPosition={handleClaimPosition}
-              onOpenMarket={(id) => {
-                const m = markets.find((mk) => mk.id === id);
-                navigate(m ? marketPath(m) : `/market/${id}`);
+              onOpenMarket={(id, contractId) => {
+                const m = markets.find(
+                  (mk) => mk.id === id && (!contractId || mk.contractId === contractId),
+                );
+                navigate(
+                  m ? marketPath(m) : contractId ? `/market/${contractId}/${id}` : `/market/${id}`,
+                );
               }}
             />
           </div>
@@ -700,9 +705,13 @@ export default function HomePage() {
             isClaimingId={isClaimingId}
             onSettleMarket={handleSettleMarket}
             onClaimPosition={handleClaimPosition}
-            onOpenMarket={(id) => {
-              const m = markets.find((mk) => mk.id === id);
-              navigate(m ? marketPath(m) : `/market/${id}`);
+            onOpenMarket={(id, contractId) => {
+              const m = markets.find(
+                (mk) => mk.id === id && (!contractId || mk.contractId === contractId),
+              );
+              navigate(
+                m ? marketPath(m) : contractId ? `/market/${contractId}/${id}` : `/market/${id}`,
+              );
             }}
           />
         )}

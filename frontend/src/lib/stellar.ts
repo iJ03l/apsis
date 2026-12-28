@@ -13,7 +13,7 @@ import { SCALE, type CurveParams } from "./amm";
 export const TESTNET_RPC_URL = "https://soroban-testnet.stellar.org";
 export const APSIS_CONTRACT_ID =
   (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_APSIS_CONTRACT_ID ||
-  "CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO";
+  "CBGSDEUF4XC56Q2NUKK3MQITNDKIB4BRKLAE7NXYOMWEWGETHAZM63UF";
 
 export const APSIS_LEGACY_CONTRACT_ID =
   (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_APSIS_LEGACY_CONTRACT_ID ||

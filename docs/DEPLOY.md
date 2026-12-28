@@ -44,28 +44,29 @@ stellar contract deploy \
   --network testnet
 ```
 
-Save the new contract ID. A local `stellar contract build` of this branch produced optimized Wasm hash `b4a2eb0fef37f7bb1fe9cd4dc65dfef912011e3ac15ddae01b1468124f909808` (29,459 bytes).
+Save the new contract ID. Deployed on 28 Dec 2026:
+- **Active Contract (v2):** `CBGSDEUF4XC56Q2NUKK3MQITNDKIB4BRKLAE7NXYOMWEWGETHAZM63UF`
+- **WASM Hash:** `ae22595546db190228731b4471ac158046767c0efbd538f46fa03bf2f5635f4e` (29,718 bytes)
+- **Deploy Tx:** `e288e9c3f6d7edd2d814eef10f58d6e859bb995ff73f34ce9beeaba40b14d541`
 
 The new contract checks expiry and oracle freshness in `resolve()`, bumps storage TTL, reserves funds for unpaid trader payouts, and can void a market for refunds if it cannot settle.
 
 ## 3. Point the Worker and frontend at both contracts
 
-In Cloudflare Worker settings, keep `DEPLOYER_SECRET`. Set:
+Keep `DEPLOYER_SECRET` as a Cloudflare Worker secret. Set the contract IDs in `frontend/wrangler.jsonc` under `"vars"` (setting them only in the Cloudflare dashboard gets overwritten on the next `wrangler deploy`):
 
-- `APSIS_CONTRACT_ID` = the new contract ID
+- `APSIS_CONTRACT_ID` = `CBGSDEUF4XC56Q2NUKK3MQITNDKIB4BRKLAE7NXYOMWEWGETHAZM63UF`
 - `APSIS_LEGACY_CONTRACT_ID` = `CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO`
 
 For a local frontend build:
 
 ```bash
-export VITE_APSIS_CONTRACT_ID=NEW_CONTRACT_ID
+export VITE_APSIS_CONTRACT_ID=CBGSDEUF4XC56Q2NUKK3MQITNDKIB4BRKLAE7NXYOMWEWGETHAZM63UF
 export VITE_APSIS_LEGACY_CONTRACT_ID=CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO
 npm --prefix frontend run build
 ```
 
-Then deploy the Worker yourself with your usual Wrangler login. This agent does not deploy.
-
-Until you change those IDs, the app keeps using the current contract.
+Then deploy the Worker with `wrangler deploy --config frontend/wrangler.jsonc`.
 
 ## 4. Seed the first new rounds
 
