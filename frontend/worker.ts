@@ -1,4 +1,5 @@
 import {
+  Account,
   Address,
   Contract,
   Keypair,
@@ -30,15 +31,23 @@ const DEFAULT_LEGACY_CONTRACT_ID = "CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOV
 const USDC_SAC = "CAA2VTYN2ZM6VTRXI34KKZRCJQNAITNXGA4ID2T6HRDAZMVJZ7A36JNM";
 const SCALE = 1_000_000_000;
 const SIM_SOURCE = "GBC4U7P5ISRZXCR5KXVPL5XFYT5QK7MFLFYDSKM2ZLSQ24ETH3XVIX5U";
+const LEGACY_XLM_MARKET_1_END_MS = 1_798_934_400_000;
 
 class SubrequestBudget {
   used = 0;
   constructor(private readonly limit = FREE_PLAN_SUBREQUEST_BUDGET) {}
+  remaining(): number {
+    return Math.max(0, this.limit - this.used);
+  }
   take(n = 1): boolean {
     if (this.used + n > this.limit) return false;
     this.used += n;
     return true;
   }
+}
+
+interface AdminTxSession {
+  account: Account | null;
 }
 
 function activeContractId(env: Env): string {
@@ -72,9 +81,9 @@ async function simulateRead(
   args: xdr.ScVal[],
   budget: SubrequestBudget,
 ): Promise<unknown | null> {
-  if (!budget.take(2)) return null;
+  if (!budget.take(1)) return null;
   const server = new rpc.Server(TESTNET_RPC_URL);
-  const account = await server.getAccount(SIM_SOURCE);
+  const account = new Account(SIM_SOURCE, "0");
   const contract = new Contract(contractId);
   const tx = new TransactionBuilder(account, {
     fee: "100",
@@ -92,13 +101,25 @@ async function submitAdminTx(
   secret: string,
   op: xdr.Operation,
   budget: SubrequestBudget,
+  opts?: { session?: AdminTxSession; fastPoll?: boolean },
 ): Promise<{ txHash: string; returnVal?: unknown }> {
-  if (!budget.take(4)) {
-    throw new Error("Cloudflare subrequest budget exhausted");
-  }
   const server = new rpc.Server(TESTNET_RPC_URL);
   const kp = Keypair.fromSecret(secret);
-  const account = await server.getAccount(kp.publicKey());
+  const session = opts?.session;
+  const fastPoll = opts?.fastPoll ?? true;
+
+  let account = session?.account ?? null;
+  if (!account) {
+    if (!budget.take(1)) {
+      throw new Error("Cloudflare subrequest budget exhausted");
+    }
+    account = await server.getAccount(kp.publicKey());
+    if (session) session.account = account;
+  }
+
+  if (!budget.take(2)) {
+    throw new Error("Cloudflare subrequest budget exhausted");
+  }
 
   const tx = new TransactionBuilder(account, {
     fee: "100000",
@@ -108,21 +129,44 @@ async function submitAdminTx(
     .setTimeout(60)
     .build();
 
-  const prepared = await server.prepareTransaction(tx);
-  prepared.sign(kp);
-  const sendResp = await server.sendTransaction(prepared);
+  let sendResp: rpc.Api.SendTransactionResponse;
+  try {
+    const prepared = await server.prepareTransaction(tx);
+    prepared.sign(kp);
+    sendResp = await server.sendTransaction(prepared);
+  } catch (err) {
+    if (session) session.account = null;
+    throw err;
+  }
   if (sendResp.status === "ERROR") {
+    if (session) session.account = null;
     throw new Error(`Soroban error: ${JSON.stringify(sendResp.errorResult ?? sendResp)}`);
   }
 
-  let getResp = await server.getTransaction(sendResp.hash);
-  for (let i = 0; i < 8 && getResp.status === rpc.Api.GetTransactionStatus.NOT_FOUND; i++) {
+  // Wait for Stellar ledger close before polling in cron mode to save subrequests.
+  await new Promise((r) => setTimeout(r, fastPoll ? 2000 : 5200));
+
+  let getResp: rpc.Api.GetTransactionResponse | null = null;
+  const maxPolls = fastPoll ? 8 : 3;
+  const pollDelayMs = fastPoll ? 1500 : 3000;
+  for (let i = 0; i < maxPolls; i++) {
     if (!budget.take(1)) break;
-    await new Promise((r) => setTimeout(r, 1200));
     getResp = await server.getTransaction(sendResp.hash);
+    if (getResp.status !== rpc.Api.GetTransactionStatus.NOT_FOUND) break;
+    if (i + 1 < maxPolls) {
+      await new Promise((r) => setTimeout(r, pollDelayMs));
+    }
+  }
+  if (!getResp) {
+    if (session) session.account = null;
+    return { txHash: sendResp.hash };
   }
   if (getResp.status === rpc.Api.GetTransactionStatus.FAILED) {
+    if (session) session.account = null;
     throw new Error(`Transaction failed on-chain: ${sendResp.hash}`);
+  }
+  if (getResp.status === rpc.Api.GetTransactionStatus.NOT_FOUND) {
+    if (session) session.account = null;
   }
   let returnVal: unknown;
   if (getResp.status === rpc.Api.GetTransactionStatus.SUCCESS && getResp.returnValue) {
@@ -158,41 +202,51 @@ async function loadMarkets(
       resolved: Boolean(raw.resolved),
       voided: Boolean(raw.voided),
       endTs: Number(raw.end_ts_ms),
+      positionCount: Number(raw.position_count ?? 0),
     });
   };
 
   if (version >= 2) {
-    const start = Math.max(1, count - 19);
-    const summaries = (await simulateRead(
+    // V2 returns up to 20 MarketSummary rows per single RPC call.
+    // Read the latest 40 markets in <=2 subrequests without scanning legacy IDs 1..8, 14.
+    const latestStart = Math.max(1, count - 19);
+    const latest = (await simulateRead(
       contractId,
       "list_markets",
       [
-        nativeToScVal(BigInt(start), { type: "u64" }),
+        nativeToScVal(BigInt(latestStart), { type: "u64" }),
         nativeToScVal(20, { type: "u32" }),
       ],
       budget,
     )) as any[] | null;
-    if (Array.isArray(summaries)) {
-      for (const row of summaries) {
-        const id = Number(row.id);
-        if (!id || seen.has(id)) continue;
-        seen.add(id);
-        loaded.push({
-          id,
-          symbol: String(row.symbol),
-          resolved: Boolean(row.resolved),
-          voided: Boolean(row.voided),
-          endTs: Number(row.end_ts_ms),
-        });
+    if (Array.isArray(latest)) {
+      for (const row of latest) pushMarket(row);
+    }
+
+    if (latestStart > 1) {
+      const prevStart = Math.max(1, latestStart - 20);
+      const prevLimit = latestStart - prevStart;
+      const prev = (await simulateRead(
+        contractId,
+        "list_markets",
+        [
+          nativeToScVal(BigInt(prevStart), { type: "u64" }),
+          nativeToScVal(prevLimit, { type: "u32" }),
+        ],
+        budget,
+      )) as any[] | null;
+      if (Array.isArray(prev)) {
+        for (const row of prev) pushMarket(row);
       }
     }
+    return loaded;
   }
 
+  // Legacy v1 only needs to finish settling recent tail rounds and market #1 once expired.
   const ids: number[] = [];
-  for (let id = 1; id <= Math.min(8, count); id++) ids.push(id);
-  if (count >= 14) ids.push(14);
-  const lookbackStart = Math.max(1, count - 15);
+  const lookbackStart = Math.max(1, count - 5);
   for (let id = lookbackStart; id <= count; id++) ids.push(id);
+  if (Date.now() >= LEGACY_XLM_MARKET_1_END_MS) ids.push(1);
 
   for (const id of ids) {
     if (seen.has(id)) continue;
@@ -215,6 +269,7 @@ async function createFastUsdcMarket(
   durationMin: number,
   prices: Record<string, PriceBundle>,
   budget: SubrequestBudget,
+  txOpts?: { session?: AdminTxSession; fastPoll?: boolean },
 ): Promise<{ marketId: number; txHash: string }> {
   const bundle = bundleForSymbol(prices, symbol);
   if (!bundle?.median || bundle.sources.length < 1) {
@@ -254,7 +309,7 @@ async function createFastUsdcMarket(
     nativeToScVal(BigInt(endMs), { type: "u64" }),
     nativeToScVal(30_000n, { type: "u64" }),
   );
-  const { txHash, returnVal } = await submitAdminTx(secret, op, budget);
+  const { txHash, returnVal } = await submitAdminTx(secret, op, budget, txOpts);
   return { marketId: Number(returnVal ?? 0), txHash };
 }
 
@@ -265,6 +320,7 @@ async function resolveMarketOnChain(
   symbol: string,
   prices: Record<string, PriceBundle>,
   budget: SubrequestBudget,
+  txOpts?: { session?: AdminTxSession; fastPoll?: boolean },
 ): Promise<{ txHash: string; outcome: number }> {
   if (isFedSymbol(symbol)) {
     throw new Error("FED-BPS has no free live settlement feed");
@@ -287,7 +343,7 @@ async function resolveMarketOnChain(
     nativeToScVal(BigInt(marketId), { type: "u64" }),
     reportsScVal,
   );
-  const { txHash } = await submitAdminTx(secret, op, budget);
+  const { txHash } = await submitAdminTx(secret, op, budget, txOpts);
   return { txHash, outcome: bundle.median };
 }
 
@@ -296,10 +352,11 @@ async function voidMarketOnChain(
   contractId: string,
   marketId: number,
   budget: SubrequestBudget,
+  txOpts?: { session?: AdminTxSession; fastPoll?: boolean },
 ): Promise<string> {
   const contract = new Contract(contractId);
   const op = contract.call("void_market", nativeToScVal(BigInt(marketId), { type: "u64" }));
-  const { txHash } = await submitAdminTx(secret, op, budget);
+  const { txHash } = await submitAdminTx(secret, op, budget, txOpts);
   return txHash;
 }
 
@@ -308,10 +365,11 @@ async function extendMarketTtl(
   contractId: string,
   marketId: number,
   budget: SubrequestBudget,
+  txOpts?: { session?: AdminTxSession; fastPoll?: boolean },
 ): Promise<string> {
   const contract = new Contract(contractId);
   const op = contract.call("extend_ttl", nativeToScVal(BigInt(marketId), { type: "u64" }));
-  const { txHash } = await submitAdminTx(secret, op, budget);
+  const { txHash } = await submitAdminTx(secret, op, budget, txOpts);
   return txHash;
 }
 
@@ -321,6 +379,7 @@ async function runContractKeeper(
   prices: Record<string, PriceBundle>,
   budget: SubrequestBudget,
   allowCreate: boolean,
+  session: AdminTxSession,
 ): Promise<void> {
   if (!env.DEPLOYER_SECRET) return;
   const version = await contractVersion(contractId, budget);
@@ -331,12 +390,20 @@ async function runContractKeeper(
     prices,
     supportsRefunds: version >= 2,
     supportsTtl: version >= 2,
-    maxActions: 5,
+    maxActions: allowCreate ? 8 : 4,
   }).filter((action) => allowCreate || action.type !== "create");
 
   for (const action of actions) {
+    if (budget.remaining() < 4) break;
     try {
-      await executeAction(env.DEPLOYER_SECRET, contractId, action, prices, budget);
+      await executeAction(
+        env.DEPLOYER_SECRET,
+        contractId,
+        action,
+        prices,
+        budget,
+        { session, fastPoll: false },
+      );
     } catch {
       // Isolate keeper failures so one market cannot block the rest of the series.
     }
@@ -349,6 +416,7 @@ async function executeAction(
   action: KeeperAction,
   prices: Record<string, PriceBundle>,
   budget: SubrequestBudget,
+  txOpts?: { session?: AdminTxSession; fastPoll?: boolean },
 ): Promise<void> {
   if (action.type === "create") {
     await createFastUsdcMarket(
@@ -358,18 +426,27 @@ async function executeAction(
       action.durationMin,
       prices,
       budget,
+      txOpts,
     );
     return;
   }
   if (action.type === "resolve") {
-    await resolveMarketOnChain(secret, contractId, action.marketId, action.symbol, prices, budget);
+    await resolveMarketOnChain(
+      secret,
+      contractId,
+      action.marketId,
+      action.symbol,
+      prices,
+      budget,
+      txOpts,
+    );
     return;
   }
   if (action.type === "void") {
-    await voidMarketOnChain(secret, contractId, action.marketId, budget);
+    await voidMarketOnChain(secret, contractId, action.marketId, budget, txOpts);
     return;
   }
-  await extendMarketTtl(secret, contractId, action.marketId, budget);
+  await extendMarketTtl(secret, contractId, action.marketId, budget, txOpts);
 }
 
 async function findMarketContract(
@@ -395,17 +472,18 @@ export default {
   async scheduled(_event: unknown, env: Env): Promise<void> {
     if (!env.DEPLOYER_SECRET) return;
     const budget = new SubrequestBudget();
+    const session: AdminTxSession = { account: null };
     try {
       if (!budget.take(6)) return;
       const prices = await fetchLivePrices();
       const active = activeContractId(env);
       const legacy = legacyContractId(env);
-      await runContractKeeper(env, active, prices, budget, true);
-      if (legacy !== active) {
-        await runContractKeeper(env, legacy, prices, budget, false);
+      await runContractKeeper(env, active, prices, budget, true, session);
+      if (legacy !== active && budget.remaining() >= 10) {
+        await runContractKeeper(env, legacy, prices, budget, false, session);
       }
     } catch {
-      // Cron best-effort. The next five-minute tick retries remaining work.
+      // Cron best-effort. The next tick retries remaining work.
     }
   },
 

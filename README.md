@@ -27,7 +27,7 @@ New rolling rounds run on contract `CBGSDEUF4XC56Q2NUKK3MQITNDKIB4BRKLAE7NXYOMWE
 - **Active Contract (v2):** `CBGSDEUF4XC56Q2NUKK3MQITNDKIB4BRKLAE7NXYOMWEWGETHAZM63UF` (deploy tx `e288e9c3f6d7edd2d814eef10f58d6e859bb995ff73f34ce9beeaba40b14d541`, WASM hash `ae22595546db190228731b4471ac158046767c0efbd538f46fa03bf2f5635f4e`, 29,718 bytes)
 - **Legacy Contract (v1 claims):** `CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO`
 - **Test USDC SAC:** `CAA2VTYN2ZM6VTRXI34KKZRCJQNAITNXGA4ID2T6HRDAZMVJZ7A36JNM` (issuer `GAN6OUMT5O7APRBUNYE4TG3QNQHBXGWT36X6NRBUQH4ZL6ZXVJOXMOEL`)
-- **Cron:** `*/5 * * * *` on the Cloudflare Worker in `frontend/worker.ts`
+- **Cron:** `*/2 * * * *` on the Cloudflare Worker in `frontend/worker.ts`
 
 Legacy USDC markets 9 through 14 and `XLM-USD` market 1 (ending 3 Jan 2027, 3 positions) remain readable and claimable on the legacy contract. New 5m and 15m rolling rounds run on the active v2 contract.
 
@@ -71,7 +71,7 @@ Open `http://localhost:5173`. Node 22+ is required. Local `/api/*` routes need t
 - The keeper still submits prices. The new contract checks expiry, freshness, source count, and spread, but it does not read Reflector by itself.
 - Reflector is a better trust model because prices live on Stellar, but its public feed updates about every five minutes. That is coarse for a five minute market, so Apsis still uses faster public CEX quotes and refuses to settle when those quotes are missing.
 - There is no automatic Blend or T-bill yield. `accrue_yield` only records yield if the admin actually deposits tokens.
-- Cloudflare free plan limits apply: the cron stays on a five minute schedule and caps RPC work per tick.
+- Cloudflare free plan limits apply: the cron runs every two minutes (`*/2 * * * *`), prioritizes settling expired rounds before opening new ones, and caps RPC subrequests per tick.
 
 ## License
 

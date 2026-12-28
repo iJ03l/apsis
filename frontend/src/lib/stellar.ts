@@ -1,4 +1,5 @@
 import {
+  Account,
   Address,
   Contract,
   Keypair,
@@ -67,7 +68,7 @@ async function simulateRead(
   contractId = APSIS_CONTRACT_ID,
 ): Promise<any> {
   const server = new rpc.Server(TESTNET_RPC_URL);
-  const account = await server.getAccount(SIM_SOURCE_ACCOUNT);
+  const account = new Account(SIM_SOURCE_ACCOUNT, "0");
   const contract = new Contract(contractId);
   const tx = new TransactionBuilder(account, {
     fee: "100",
@@ -173,11 +174,14 @@ async function fetchMarketsForContract(
   extraMarketIds: number[] = [],
 ): Promise<OnChainMarket[]> {
   const count = await fetchMarketCountOnChain(contractId);
-  const start = Math.max(1, count - 16);
+  const isLegacy = contractId === APSIS_LEGACY_CONTRACT_ID && contractId !== APSIS_CONTRACT_ID;
+  const start = Math.max(1, count - (isLegacy ? 5 : 14));
   const idSet = new Set<number>();
   for (let id = start; id <= count; id++) idSet.add(id);
-  for (let id = 1; id <= Math.min(8, count); id++) idSet.add(id);
-  if (count >= 14) idSet.add(14);
+  if (isLegacy) {
+    if (count >= 1) idSet.add(1);
+    if (count >= 14) idSet.add(14);
+  }
   for (const id of extraMarketIds) {
     if (id >= 1 && id <= count) idSet.add(id);
   }

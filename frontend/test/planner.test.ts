@@ -129,4 +129,90 @@ describe("keeper planner", () => {
     assert.ok(created.includes("BTC-5M"));
     assert.ok(created.includes("ETH-5M"));
   });
+
+  it("settles expired markets before creating new rounds under tight action caps", () => {
+    const now = 4_000_000;
+    const markets: KeeperMarket[] = [
+      { id: 101, symbol: "BTC-5M", resolved: false, endTs: now - 10_000 },
+      { id: 102, symbol: "ETH-5M", resolved: false, endTs: now - 5_000 },
+      { id: 103, symbol: "SOL-5M", resolved: false, endTs: now - 2_000 },
+    ];
+    const actions = planKeeperActions({
+      nowMs: now,
+      markets,
+      prices: prices(true),
+      supportsRefunds: true,
+      supportsTtl: true,
+      maxActions: 4,
+    });
+    assert.deepEqual(
+      actions.slice(0, 3).map((a) => a.type),
+      ["resolve", "resolve", "resolve"],
+    );
+    assert.equal(actions[3].type, "create");
+  });
+
+  it("prioritizes expired markets with trader positions and voids rounds past refund grace", () => {
+    const now = 10_000_000;
+    const markets: KeeperMarket[] = [
+      { id: 1, symbol: "BTC-5M", resolved: false, endTs: now - 2_000_000, positionCount: 0 },
+      { id: 2, symbol: "ETH-5M", resolved: false, endTs: now - 10_000, positionCount: 2 },
+      { id: 3, symbol: "SOL-5M", resolved: false, endTs: now - 20_000, positionCount: 0 },
+    ];
+    const actions = planKeeperActions({
+      nowMs: now,
+      markets,
+      prices: prices(true),
+      supportsRefunds: true,
+      supportsTtl: false,
+      maxActions: 3,
+    });
+    assert.deepEqual(actions, [
+      { type: "resolve", marketId: 2, symbol: "ETH-5M" },
+      { type: "void", marketId: 1, symbol: "BTC-5M" },
+      { type: "resolve", marketId: 3, symbol: "SOL-5M" },
+    ]);
+  });
+
+  it("reopens longest-absent series first so SOL-5M and XLM-5M cannot starve", () => {
+    const now = 8_000_000;
+    const markets: KeeperMarket[] = [
+      { id: 10, symbol: "BTC-5M", resolved: true, endTs: now - 60_000 },
+      { id: 11, symbol: "ETH-5M", resolved: true, endTs: now - 60_000 },
+      { id: 12, symbol: "BTC-15M", resolved: false, endTs: now + 300_000 },
+    ];
+    const actions = planKeeperActions({
+      nowMs: now,
+      markets,
+      prices: prices(true),
+      supportsRefunds: true,
+      supportsTtl: false,
+      maxActions: 2,
+    });
+    assert.deepEqual(
+      actions.map((a) => (a.type === "create" ? a.symbol : a.type)),
+      ["SOL-5M", "XLM-5M"],
+    );
+  });
+
+  it("skips TTL extend on short 5m/15m rounds but extends long-dated live markets", () => {
+    const now = 9_000_000;
+    const markets: KeeperMarket[] = [
+      { id: 1, symbol: "BTC-5M", resolved: false, endTs: now + 300_000 },
+      { id: 2, symbol: "ETH-5M", resolved: false, endTs: now + 300_000 },
+      { id: 3, symbol: "SOL-5M", resolved: false, endTs: now + 300_000 },
+      { id: 4, symbol: "XLM-5M", resolved: false, endTs: now + 300_000 },
+      { id: 5, symbol: "BTC-15M", resolved: false, endTs: now + 900_000 },
+      { id: 6, symbol: "XLM-USD", resolved: false, endTs: now + 3 * 24 * 60 * 60 * 1000 },
+    ];
+    const actions = planKeeperActions({
+      nowMs: now,
+      markets,
+      prices: prices(true),
+      supportsRefunds: true,
+      supportsTtl: true,
+      maxActions: 8,
+    });
+    assert.deepEqual(actions, [{ type: "extend", marketId: 6 }]);
+  });
 });
