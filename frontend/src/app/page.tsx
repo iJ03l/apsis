@@ -16,14 +16,22 @@ import {
 
 type Route =
   | { page: "landing" }
-  | { page: "market"; marketId: number }
+  | { page: "market"; marketId: number; contractId?: string }
   | { page: "dashboard" };
 
 function parseRoute(pathname: string): Route {
   if (pathname.startsWith("/dashboard")) return { page: "dashboard" };
+  const withContract = pathname.match(/^\/market\/(C[A-Z0-9]+)\/(\d+)/);
+  if (withContract) {
+    return { page: "market", contractId: withContract[1], marketId: Number(withContract[2]) };
+  }
   const m = pathname.match(/^\/market\/(\d+)/);
   if (m) return { page: "market", marketId: Number(m[1]) };
   return { page: "landing" };
+}
+
+function marketPath(market: { id: number; contractId: string }): string {
+  return `/market/${market.contractId}/${market.id}`;
 }
 
 const BASE_METADATA: Record<
@@ -43,7 +51,7 @@ const BASE_METADATA: Record<
     laymanContext: "Predict where Bitcoin settles in 5 minutes.",
     category: "5m",
     unit: "$",
-    yieldApy: "5.1% APY",
+    yieldApy: "Trading fees",
     rangeHalf: 500,
   },
   "SOL-5M": {
@@ -51,7 +59,7 @@ const BASE_METADATA: Record<
     laymanContext: "Predict where Solana settles in 5 minutes.",
     category: "5m",
     unit: "$",
-    yieldApy: "4.8% APY",
+    yieldApy: "Trading fees",
     rangeHalf: 1.5,
   },
   "XLM-5M": {
@@ -59,7 +67,7 @@ const BASE_METADATA: Record<
     laymanContext: "Predict where Stellar Lumens settles in 5 minutes.",
     category: "5m",
     unit: "$",
-    yieldApy: "5.2% APY",
+    yieldApy: "Trading fees",
     rangeHalf: 0.05,
   },
   "ETH-5M": {
@@ -67,7 +75,7 @@ const BASE_METADATA: Record<
     laymanContext: "Predict where Ethereum settles in 5 minutes.",
     category: "5m",
     unit: "$",
-    yieldApy: "4.9% APY",
+    yieldApy: "Trading fees",
     rangeHalf: 24,
   },
   "BTC-15M": {
@@ -75,23 +83,26 @@ const BASE_METADATA: Record<
     laymanContext: "Predict Bitcoin's 15-minute price range.",
     category: "15m",
     unit: "$",
-    yieldApy: "5.1% APY",
+    yieldApy: "Trading fees",
     rangeHalf: 950,
   },
   "FED-BPS": {
     title: "FOMC Rate Cut",
-    laymanContext: "Predict the next Federal Reserve rate move in basis points.",
+    laymanContext: "Paused. There is no free live Fed data source, so this market cannot settle honestly.",
     category: "Macro",
     unit: "",
     suffix: " bps",
-    yieldApy: "4.8% APY",
+    yieldApy: "Trading fees",
     rangeHalf: 50,
   },
 };
 
 function mapOnChainToSpec(
   m: OnChainMarket,
-  livePrices: Record<string, { median: number; spreadPct: number; sources: { source: string }[] }>,
+  livePrices: Record<
+    string,
+    { median: number | null; spreadPct: number | null; sources: { source: string }[] }
+  >,
 ): MarketSpec {
   const meta = BASE_METADATA[m.symbol] ?? {
     title: m.symbol,
@@ -101,11 +112,12 @@ function mapOnChainToSpec(
       | "15m"
       | "Macro",
     unit: "$",
-    yieldApy: "4.8% APY",
+    yieldApy: "Trading fees",
     rangeHalf: Math.max(m.sigma * 3.5, m.mu * 0.08),
   };
   const priceBundle = livePrices[m.symbol];
-  const center = priceBundle?.median ?? m.mu;
+  const liveMedian = priceBundle?.median ?? null;
+  const center = liveMedian ?? m.mu;
   const half = Math.max(meta.rangeHalf, m.sigma * 3.2);
   const nowMs = Date.now();
   const kNow = decayedK(m.k0, 1.25, m.startTsMs, m.endTsMs, nowMs);
@@ -113,6 +125,7 @@ function mapOnChainToSpec(
 
   return {
     id: m.id,
+    contractId: m.contractId,
     symbol: m.symbol,
     title: meta.title,
     laymanContext: meta.laymanContext,
@@ -125,14 +138,16 @@ function mapOnChainToSpec(
     kPool: m.k0,
     decayRatio,
     yieldApy: meta.yieldApy,
-    oracleMedian: priceBundle?.median ?? m.mu,
-    oracleSources: priceBundle?.sources?.map((s) => s.source) ?? ["Coinbase", "Kraken"],
-    spreadPct: priceBundle?.spreadPct,
+    oracleMedian: liveMedian ?? m.mu,
+    oracleSources: priceBundle?.sources?.map((s) => s.source) ?? [],
+    spreadPct: priceBundle?.spreadPct ?? undefined,
     startTsMs: m.startTsMs,
     endTsMs: m.endTsMs,
     antiSnipeMs: m.antiSnipeMs,
     resolved: m.resolved,
     outcome: m.outcome,
+    voided: m.voided,
+    tradingHalted: m.tradingHalted || m.symbol === "FED-BPS",
     bUsdc: m.bUsdc,
     totalCollateralUsdc: m.totalCollateralUsdc,
     positionCount: m.positionCount,
@@ -240,20 +255,41 @@ export default function HomePage() {
 
         // Sync exact on-chain claimed state & payout for any user positions on resolved markets
         const marketById = new Map(mapped.map((m) => [m.id, m]));
-        const toCheck = positionsRef.current.filter(
-          (p) => !p.claimed && marketById.get(p.marketId)?.resolved,
-        );
+        const toCheck = positionsRef.current.filter((p) => {
+          const m = mapped.find(
+            (mk) =>
+              mk.id === p.marketId && (!p.contractId || mk.contractId === p.contractId),
+          );
+          return !p.claimed && Boolean(m?.resolved || m?.voided);
+        });
         if (toCheck.length > 0) {
-          const checks = await Promise.allSettled(
-            toCheck.map((p) => fetchPositionOnChain(p.marketId, p.positionId)),
+            const checks = await Promise.allSettled(
+            toCheck.map((p) =>
+              fetchPositionOnChain(
+                p.marketId,
+                p.positionId,
+                p.contractId ?? marketById.get(p.marketId)?.contractId,
+              ),
+            ),
           );
           const updates = new Map<string, { claimed: boolean; payout: number }>();
           checks.forEach((res, idx) => {
             if (res.status !== "fulfilled") return;
             const onP = res.value;
             const orig = toCheck[idx];
-            const m = marketById.get(orig.marketId);
-            if (!m || m.outcome === undefined) return;
+            const m = mapped.find(
+              (mk) =>
+                mk.id === orig.marketId && (!orig.contractId || mk.contractId === orig.contractId),
+            );
+            if (!m) return;
+            if (m.voided) {
+              updates.set(orig.id, {
+                claimed: onP.claimed,
+                payout: onP.collateralUsdc,
+              });
+              return;
+            }
+            if (m.outcome === undefined) return;
             // Exact on-chain formula: max(0, collateral + k * (g(X) - f(X)))
             const sF = m.outcome < onP.fromMu ? onP.fromSigma * (1 - onP.fromSkew) : onP.fromSigma * (1 + onP.fromSkew);
             const sT = m.outcome < onP.toMu ? onP.toSigma * (1 - onP.toSkew) : onP.toSigma * (1 + onP.toSkew);
@@ -293,7 +329,10 @@ export default function HomePage() {
 
   const activeMarket =
     route.page === "market"
-      ? markets.find((m) => m.id === route.marketId) ?? markets[0]
+      ? markets.find(
+          (m) =>
+            m.id === route.marketId && (!route.contractId || m.contractId === route.contractId),
+        ) ?? markets[0]
       : markets[0];
 
   const handlePlaceTrade = async (
@@ -314,12 +353,14 @@ export default function HomePage() {
         marketId: activeMarket.id,
         to,
         stakeUsdc: stake,
+        contractId: activeMarket.contractId,
       });
 
       const newPos: PlacedPosition = {
         id: `${activeMarket.id}-${res.positionId}-${Date.now()}`,
         positionId: res.positionId,
         marketId: activeMarket.id,
+        contractId: activeMarket.contractId,
         marketSymbol: activeMarket.symbol,
         unit: activeMarket.unit,
         from: activeMarket.marketCurve,
@@ -350,10 +391,11 @@ export default function HomePage() {
     setIsSettlingId(marketId);
     setToast(null);
     try {
+      const market = markets.find((m) => m.id === marketId && m.symbol === symbol);
       const res = await fetch("/api/resolve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ marketId, symbol }),
+        body: JSON.stringify({ marketId, symbol, contractId: market?.contractId }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || "Settlement failed");
@@ -381,6 +423,7 @@ export default function HomePage() {
         signExternal: mode === "freighter" ? signExternalTx : undefined,
         marketId: pos.marketId,
         positionId: pos.positionId,
+        contractId: pos.contractId ?? markets.find((m) => m.id === pos.marketId)?.contractId,
       });
       savePositions((prev) =>
         prev.map((p) =>
@@ -469,7 +512,10 @@ export default function HomePage() {
                 Dashboard
                 {(() => {
                   const openCount = positions.filter((p) => {
-                    const m = markets.find((mk) => mk.id === p.marketId);
+                    const m = markets.find(
+                      (mk) =>
+                        mk.id === p.marketId && (!p.contractId || mk.contractId === p.contractId),
+                    );
                     return !p.claimed && !m?.resolved;
                   }).length;
                   return openCount > 0 ? (
@@ -556,7 +602,9 @@ export default function HomePage() {
             markets={markets}
             filter={filter}
             onFilterChange={setFilter}
-            onSelectMarket={(id) => navigate(`/market/${id}`)}
+            onSelectMarket={(id, contractId) =>
+              navigate(contractId ? `/market/${contractId}/${id}` : `/market/${id}`)
+            }
             onRollMarket={handleRollMarket}
             isRolling={isRolling}
           />
@@ -618,13 +666,20 @@ export default function HomePage() {
             {/* Per-Market Open & Closed Trade History */}
             <TradeHistoryCard
               title={`${activeMarket.symbol} #${activeMarket.id} History`}
-              positions={positions.filter((p) => p.marketId === activeMarket.id)}
+              positions={positions.filter(
+                (p) =>
+                  p.marketId === activeMarket.id &&
+                  (!p.contractId || p.contractId === activeMarket.contractId),
+              )}
               markets={markets}
               isSettlingId={isSettlingId}
               isClaimingId={isClaimingId}
               onSettleMarket={handleSettleMarket}
               onClaimPosition={handleClaimPosition}
-              onOpenMarket={(id) => navigate(`/market/${id}`)}
+              onOpenMarket={(id) => {
+                const m = markets.find((mk) => mk.id === id);
+                navigate(m ? marketPath(m) : `/market/${id}`);
+              }}
             />
           </div>
         )}
@@ -638,7 +693,10 @@ export default function HomePage() {
             isClaimingId={isClaimingId}
             onSettleMarket={handleSettleMarket}
             onClaimPosition={handleClaimPosition}
-            onOpenMarket={(id) => navigate(`/market/${id}`)}
+            onOpenMarket={(id) => {
+              const m = markets.find((mk) => mk.id === id);
+              navigate(m ? marketPath(m) : `/market/${id}`);
+            }}
           />
         )}
       </main>

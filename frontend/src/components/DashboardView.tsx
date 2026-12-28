@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { type MarketSpec, type PlacedPosition } from "./CurveTrader";
 import { ShareCardModal } from "./ShareCardModal";
-import { splitNormalPdf } from "@/lib/amm";
 
 export function getPositionOutcome(pos: PlacedPosition, market?: MarketSpec) {
   if (pos.claimed && pos.claimedPayout !== undefined) {
@@ -9,6 +8,15 @@ export function getPositionOutcome(pos: PlacedPosition, market?: MarketSpec) {
     return {
       role: net >= 0 ? ("WIN" as const) : ("LOSS" as const),
       payout: pos.claimedPayout,
+      net,
+    };
+  }
+  if (market?.voided) {
+    const payout = pos.claimedPayout ?? pos.onChainPayout ?? pos.stake;
+    const net = payout - pos.stake;
+    return {
+      role: net >= 0 ? ("WIN" as const) : ("LOSS" as const),
+      payout,
       net,
     };
   }
@@ -21,15 +29,7 @@ export function getPositionOutcome(pos: PlacedPosition, market?: MarketSpec) {
         net,
       };
     }
-    const spot = market.outcome;
-    const estDelta = splitNormalPdf(spot, pos.to) - splitNormalPdf(spot, pos.from);
-    const estPayout = Math.max(0, pos.stake + (pos.peakPayout - pos.stake) * Math.sign(estDelta) * 0.5);
-    const net = estPayout - pos.stake;
-    return {
-      role: net >= 0 ? ("WIN" as const) : ("LOSS" as const),
-      payout: estPayout,
-      net,
-    };
+    return { role: "OPEN" as const, payout: pos.stake, net: 0 };
   }
   return { role: "OPEN" as const, payout: pos.stake, net: 0 };
 }
@@ -60,11 +60,14 @@ export function TradeHistoryCard({
     net: number;
   } | null>(null);
 
-  const marketById = new Map(markets.map((m) => [m.id, m]));
+  const marketFor = (p: PlacedPosition) =>
+    markets.find(
+      (m) => m.id === p.marketId && (!p.contractId || m.contractId === p.contractId),
+    );
   const evaluated = positions.map((p) => ({
     pos: p,
-    market: marketById.get(p.marketId),
-    ...getPositionOutcome(p, marketById.get(p.marketId)),
+    market: marketFor(p),
+    ...getPositionOutcome(p, marketFor(p)),
   }));
 
   const filtered = evaluated.filter((e) => {
@@ -177,7 +180,7 @@ export function TradeHistoryCard({
                   Share
                 </button>
 
-                {!market?.resolved ? (
+                {!(market?.resolved || market?.voided) ? (
                   market && Date.now() >= market.endTsMs ? (
                     <span className="font-mono text-[11px] font-semibold text-amber-300">
                       Settling…
@@ -196,7 +199,11 @@ export function TradeHistoryCard({
                     onClick={() => onClaimPosition(pos)}
                     className="rounded-full bg-[#00D632] px-4 py-1.5 text-xs font-black text-black transition hover:brightness-110 disabled:opacity-50"
                   >
-                    {isClaimingId === pos.id ? "Claiming..." : "Claim USDC"}
+                    {isClaimingId === pos.id
+                      ? "Claiming..."
+                      : market?.voided
+                        ? "Claim refund"
+                        : "Claim USDC"}
                   </button>
                 )}
               </div>
@@ -236,11 +243,14 @@ export function DashboardView({
   onClaimPosition: (pos: PlacedPosition) => Promise<void>;
   onOpenMarket: (marketId: number) => void;
 }) {
-  const marketById = new Map(markets.map((m) => [m.id, m]));
+  const marketFor = (p: PlacedPosition) =>
+    markets.find(
+      (m) => m.id === p.marketId && (!p.contractId || m.contractId === p.contractId),
+    );
   const evaluated = positions.map((p) => ({
     pos: p,
-    market: marketById.get(p.marketId),
-    ...getPositionOutcome(p, marketById.get(p.marketId)),
+    market: marketFor(p),
+    ...getPositionOutcome(p, marketFor(p)),
   }));
 
   const wins = evaluated.filter((e) => e.role === "WIN").length;
@@ -286,7 +296,7 @@ export function DashboardView({
         <div className="rounded-3xl bg-black p-5 text-white shadow-xl">
           <div className="text-xs font-medium text-zinc-500">Balance</div>
           <div className="mt-1.5 font-mono text-2xl font-black text-[#00D632]">
-            {usdcBalance ? `$${Number(usdcBalance).toFixed(2)}` : "—"}
+            {usdcBalance ? `$${Number(usdcBalance).toFixed(2)}` : "n/a"}
           </div>
         </div>
       </div>

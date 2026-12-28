@@ -3,6 +3,7 @@ import { quoteTrade, splitNormalPdf, type CurveParams } from "@/lib/amm";
 
 export interface MarketSpec {
   id: number;
+  contractId: string;
   symbol: string;
   title: string;
   laymanContext: string;
@@ -23,6 +24,8 @@ export interface MarketSpec {
   antiSnipeMs: number;
   resolved?: boolean;
   outcome?: number;
+  voided?: boolean;
+  tradingHalted?: boolean;
   bUsdc?: number;
   totalCollateralUsdc?: number;
   positionCount?: number;
@@ -32,6 +35,7 @@ export interface PlacedPosition {
   id: string;
   positionId: number;
   marketId: number;
+  contractId?: string;
   marketSymbol: string;
   unit: string;
   from: CurveParams;
@@ -227,6 +231,7 @@ export function CurveTrader({
 
   const netGain = Math.max(0, quote.peakPayout - stake);
   const isExpired = Date.now() >= market.endTsMs;
+  const tradingBlocked = Boolean(market.resolved || market.voided || market.tradingHalted || isExpired);
 
   return (
     <div className="rounded-3xl bg-black p-5 text-white shadow-2xl sm:p-6">
@@ -507,19 +512,23 @@ export function CurveTrader({
       ) : (
         <button
           type="button"
-          disabled={isSubmitting || market.resolved || isExpired}
+          disabled={isSubmitting || tradingBlocked}
           onClick={() =>
             onPlaceTrade(userCurve, stake, quote.peakPayout, quote.breakEvenLow, quote.breakEvenHigh)
           }
           className="mt-5 w-full rounded-full bg-[#00D632] py-3.5 text-sm font-black text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-zinc-900 disabled:text-zinc-500"
         >
-          {market.resolved
-            ? "Settled"
-            : isExpired
-              ? "Settling…"
-              : isSubmitting
-                ? "Confirming…"
-                : `Place Trade · $${stake} USDC`}
+          {market.voided
+            ? "Refunds open"
+            : market.tradingHalted
+              ? "Trading paused"
+              : market.resolved
+                ? "Settled"
+                : isExpired
+                  ? "Settling…"
+                  : isSubmitting
+                    ? "Confirming…"
+                    : `Place Trade · $${stake} USDC`}
         </button>
       )}
     </div>

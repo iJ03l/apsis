@@ -1,39 +1,51 @@
-# AGENTS.md — Apsis Verification & Run Guide
+# AGENTS.md: Apsis verification guide
 
 Quick verification guide for judges and automated evaluators testing **Apsis** (*Stellar Hacks: Full Orbit*).
 
-## Live Deployment (Zero-Setup)
+## Live deployment
 - **Live App:** https://apsis-web.idahorjoel.workers.dev
-- **Live 3-Oracle Price API:** https://apsis-web.idahorjoel.workers.dev/api/prices
-- **Soroban Contract (Stellar Testnet Protocol 30):** `CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO`
+- **Price API:** https://apsis-web.idahorjoel.workers.dev/api/prices
+- **Current Soroban contract (Stellar testnet):** `CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO`
 - **Testnet USDC SAC:** `CAA2VTYN2ZM6VTRXI34KKZRCJQNAITNXGA4ID2T6HRDAZMVJZ7A36JNM`
 
-## One-Command Local Verification
+The live Worker and contract stay on the current deployment until Joel deploys this branch. Existing positions remain claimable on the current contract.
 
-### 1. Run Soroban Rust Unit, Lifecycle & `proptest` Fuzz Tests
+## Local verification
+
+### 1. Contract tests
 ```bash
 cargo test
 ```
-Expected: `5 passed; 0 failed` (`test_fixed_point_math_accuracy`, `test_decayed_k_pm_amm`, `test_oracle_deviation_circuit_breaker`, `fuzz_max_loss_certificate_never_negative`, `test_full_market_lifecycle_and_solvency`).
+Expected: 11 passed, including expiry, stale oracle, refund, TTL, Fed halt, and withdrawal reserve tests.
 
-### 2. Build Optimized Protocol 30 WASM
+### 2. Optimized Protocol 30 WASM
 ```bash
 stellar contract build
 ```
-Expected: `target/wasm32v1-none/release/apsis.wasm` (24,465 bytes optimized, 9 exported functions).
 
-### 3. Run 100,000-Pair Brute-Force Solvency Fuzz Suite
+### 3. Math fuzz
 ```bash
 npm --prefix math install && npm --prefix math test
 ```
-Expected: `[Apsis Math Fuzz] Tested 100,000 curve pairs (1,000,000 outcomes): 0 solvency violations.`
+Expected: `100,000 curve pairs (1,000,000 outcomes): 0 solvency violations.`
 
-### 4. Start the Web App Locally (Node 22+)
+### 4. Worker tests and frontend build
 ```bash
-npm --prefix frontend install && npm --prefix frontend run dev
+npm --prefix frontend install
+npm --prefix frontend test
+npm --prefix frontend run build
 ```
-Open `http://localhost:5173`, click **Connect Wallet → 1-Click Testnet Burner** (auto-funded with XLM gas via Friendbot + `$1,000 Test USDC`), select any 5m/15m market, shape the curve, and click **Place Trade** to execute a live Soroban Testnet transaction.
 
-## Environment Variables
-- `VITE_APSIS_CONTRACT_ID` (optional, defaults to `CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO`)
-- `DEPLOYER_SECRET` (Cloudflare Worker secret only; required only if self-hosting `/api/faucet`, `/api/resolve`, and the `*/5 * * * *` Cron auto-settlement worker)
+### 5. Web app
+```bash
+npm --prefix frontend run dev
+```
+Open `http://localhost:5173`. Connect a testnet wallet, pick a live 5m or 15m market, and place a real testnet trade.
+
+## Environment variables
+- `VITE_APSIS_CONTRACT_ID` defaults to the current contract until Joel deploys the new one
+- `VITE_APSIS_LEGACY_CONTRACT_ID` keeps claims working on the current contract
+- `APSIS_CONTRACT_ID` and `APSIS_LEGACY_CONTRACT_ID` are Worker vars
+- `DEPLOYER_SECRET` is a Cloudflare Worker secret for faucet, settlement, and cron
+
+See `docs/DEPLOY.md` for the exact deploy and TTL steps.

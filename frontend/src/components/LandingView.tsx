@@ -62,7 +62,7 @@ export function LandingView({
   markets: MarketSpec[];
   filter: "All" | "5m" | "15m" | "Macro";
   onFilterChange: (f: "All" | "5m" | "15m" | "Macro") => void;
-  onSelectMarket: (id: number) => void;
+  onSelectMarket: (id: number, contractId?: string) => void;
   onRollMarket: (symbol: string) => Promise<void>;
   isRolling: boolean;
 }) {
@@ -72,7 +72,7 @@ export function LandingView({
     return () => clearInterval(t);
   }, []);
 
-  const activeOnly = markets.filter((m) => !m.resolved);
+  const activeOnly = markets.filter((m) => !m.resolved && !m.voided);
   const visible =
     filter === "All" ? activeOnly : activeOnly.filter((m) => m.category === filter);
 
@@ -140,9 +140,9 @@ export function LandingView({
           const cd = formatCountdown(m.endTsMs, m.antiSnipeMs, m.resolved);
           return (
             <button
-              key={m.id}
+              key={`${m.contractId}-${m.id}`}
               type="button"
-              onClick={() => onSelectMarket(m.id)}
+              onClick={() => onSelectMarket(m.id, m.contractId)}
               className="group flex flex-col justify-between rounded-3xl border border-zinc-800/80 bg-[#0C0D10]/95 p-5 text-left text-white shadow-xl transition hover:-translate-y-0.5 hover:border-[#00D632]/70"
             >
               <div>

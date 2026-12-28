@@ -25,7 +25,9 @@ for (let i = 0; i < PAIRS; i++) {
   for (let s = 0; s < 10; s++) {
     const x = randRange(20, 180);
     const payout = computePayout(maxLoss, kPos, from, to, x);
-    if (payout < -1e-9 || Number.isNaN(payout)) {
+    const peakTo = (1 / Math.sqrt(2 * Math.PI)) / (to.sigma * (1 - Math.abs(to.skew)));
+    const reserved = maxLoss + kPos * peakTo;
+    if (payout < -1e-9 || Number.isNaN(payout) || payout - reserved > 1e-6) {
       violations++;
     }
   }

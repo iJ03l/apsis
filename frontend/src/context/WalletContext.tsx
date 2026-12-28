@@ -163,7 +163,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         const fb = await fetch(
           `https://friendbot.stellar.org?addr=${encodeURIComponent(kp.publicKey())}`,
         );
-        if (!fb.ok) throw new Error("Friendbot funding failed — retry in a moment.");
+        if (!fb.ok) throw new Error("Friendbot funding failed. Retry in a moment.");
         localStorage.setItem(STORAGE_KEY, secret);
       }
       localStorage.setItem(MODE_KEY, "burner");

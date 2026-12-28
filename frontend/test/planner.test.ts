@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { planKeeperActions, type KeeperMarket } from "../src/worker/planner";
+import type { PriceBundle } from "../src/worker/prices";
+
+function bundle(symbol: string, settleable: boolean): PriceBundle {
+  const sources = settleable
+    ? [
+        { source: "Coinbase", price: 100, ts: 1 },
+        { source: "Kraken", price: 100.1, ts: 1 },
+      ]
+    : [{ source: "Coinbase", price: 100, ts: 1 }];
+  return {
+    symbol,
+    median: 100,
+    spreadPct: 0.1,
+    sources,
+    settleable,
+  };
+}
+
+function prices(settleable = true): Record<string, PriceBundle> {
+  return {
+    "BTC-5M": bundle("BTC-5M", settleable),
+    "BTC-15M": bundle("BTC-15M", settleable),
+    "BTC-USD": bundle("BTC-USD", settleable),
+    "ETH-5M": bundle("ETH-5M", settleable),
+    "ETH-USD": bundle("ETH-USD", settleable),
+    "SOL-5M": bundle("SOL-5M", settleable),
+    "SOL-USD": bundle("SOL-USD", settleable),
+    "XLM-5M": bundle("XLM-5M", settleable),
+    "XLM-USD": bundle("XLM-USD", settleable),
+    "FED-BPS": {
+      symbol: "FED-BPS",
+      median: null,
+      spreadPct: null,
+      sources: [],
+      settleable: false,
+    },
+  };
+}
+
+describe("keeper planner", () => {
+  it("recreates dropped rolling series without waiting for old settlement", () => {
+    const now = 1_000_000;
+    const markets: KeeperMarket[] = [
+      { id: 10, symbol: "BTC-15M", resolved: false, endTs: now + 60_000 },
+      { id: 8, symbol: "XLM-5M", resolved: true, endTs: now - 86_400_000 },
+      { id: 9, symbol: "SOL-5M", resolved: true, endTs: now - 3_600_000 },
+    ];
+    const actions = planKeeperActions({
+      nowMs: now,
+      markets,
+      prices: prices(true),
+      supportsRefunds: true,
+      supportsTtl: false,
+      maxActions: 10,
+    });
+    const created = actions.filter((a) => a.type === "create").map((a) => a.symbol);
+    assert.deepEqual(created.sort(), ["BTC-5M", "ETH-5M", "SOL-5M", "XLM-5M"].sort());
+    assert.equal(created.includes("BTC-15M"), false);
+  });
+
+  it("creates the next round even when the expired round cannot settle yet", () => {
+    const now = 2_000_000;
+    const markets: KeeperMarket[] = [
+      { id: 21, symbol: "ETH-5M", resolved: false, endTs: now - 1_000 },
+    ];
+    const actions = planKeeperActions({
+      nowMs: now,
+      markets,
+      prices: prices(false),
+      supportsRefunds: true,
+      supportsTtl: false,
+      maxActions: 10,
+    });
+    assert.ok(actions.some((a) => a.type === "create" && a.symbol === "ETH-5M"));
+    assert.equal(
+      actions.some((a) => a.type === "resolve" && a.marketId === 21),
+      false,
+    );
+  });
+
+  it("does not settle FED-BPS and voids it only after the refund grace", () => {
+    const endTs = 5_000_000;
+    const markets: KeeperMarket[] = [
+      { id: 14, symbol: "FED-BPS", resolved: false, endTs },
+    ];
+    const before = planKeeperActions({
+      nowMs: endTs + 1_000,
+      markets,
+      prices: prices(true),
+      supportsRefunds: true,
+      supportsTtl: false,
+    });
+    assert.equal(before.some((a) => a.type === "resolve" || a.type === "void"), false);
+
+    const after = planKeeperActions({
+      nowMs: endTs + 1_800_000,
+      markets,
+      prices: prices(true),
+      supportsRefunds: true,
+      supportsTtl: false,
+    });
+    assert.ok(after.some((a) => a.type === "void" && a.marketId === 14));
+  });
+
+  it("keeps series independent when one asset has no usable price", () => {
+    const now = 3_000_000;
+    const p = prices(true);
+    p["XLM-5M"] = {
+      symbol: "XLM-5M",
+      median: null,
+      spreadPct: null,
+      sources: [],
+      settleable: false,
+    };
+    p["XLM-USD"] = p["XLM-5M"];
+    const actions = planKeeperActions({
+      nowMs: now,
+      markets: [],
+      prices: p,
+      supportsRefunds: false,
+      supportsTtl: false,
+      maxActions: 10,
+    });
+    const created = actions.filter((a) => a.type === "create").map((a) => a.symbol);
+    assert.equal(created.includes("XLM-5M"), false);
+    assert.ok(created.includes("BTC-5M"));
+    assert.ok(created.includes("ETH-5M"));
+  });
+});

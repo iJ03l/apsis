@@ -15,6 +15,10 @@ export const APSIS_CONTRACT_ID =
   (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_APSIS_CONTRACT_ID ||
   "CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO";
 
+export const APSIS_LEGACY_CONTRACT_ID =
+  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_APSIS_LEGACY_CONTRACT_ID ||
+  "CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO";
+
 export const USDC_ISSUER = "GAN6OUMT5O7APRBUNYE4TG3QNQHBXGWT36X6NRBUQH4ZL6ZXVJOXMOEL";
 export const USDC_SAC = "CAA2VTYN2ZM6VTRXI34KKZRCJQNAITNXGA4ID2T6HRDAZMVJZ7A36JNM";
 
@@ -22,6 +26,7 @@ const SIM_SOURCE_ACCOUNT = "GBC4U7P5ISRZXCR5KXVPL5XFYT5QK7MFLFYDSKM2ZLSQ24ETH3XV
 
 export interface OnChainMarket {
   id: number;
+  contractId: string;
   symbol: string;
   token: string;
   mu: number;
@@ -40,6 +45,8 @@ export interface OnChainMarket {
   antiSnipeMs: number;
   resolved: boolean;
   outcome: number;
+  voided: boolean;
+  tradingHalted: boolean;
 }
 
 export interface SorobanTradeResult {
@@ -54,10 +61,14 @@ export interface SorobanClaimResult {
   payoutUsdc: number;
 }
 
-async function simulateRead(method: string, args: ReturnType<typeof nativeToScVal>[]): Promise<any> {
+async function simulateRead(
+  method: string,
+  args: ReturnType<typeof nativeToScVal>[],
+  contractId = APSIS_CONTRACT_ID,
+): Promise<any> {
   const server = new rpc.Server(TESTNET_RPC_URL);
   const account = await server.getAccount(SIM_SOURCE_ACCOUNT);
-  const contract = new Contract(APSIS_CONTRACT_ID);
+  const contract = new Contract(contractId);
   const tx = new TransactionBuilder(account, {
     fee: "100",
     networkPassphrase: Networks.TESTNET,
@@ -73,15 +84,23 @@ async function simulateRead(method: string, args: ReturnType<typeof nativeToScVa
   return scValToNative(sim.result.retval);
 }
 
-export async function fetchMarketCountOnChain(): Promise<number> {
-  const val = await simulateRead("get_market_count", []);
+export async function fetchMarketCountOnChain(contractId = APSIS_CONTRACT_ID): Promise<number> {
+  const val = await simulateRead("get_market_count", [], contractId);
   return Number(val ?? 0);
 }
 
-export async function fetchMarketOnChain(marketId: number): Promise<OnChainMarket> {
-  const m = await simulateRead("get_market", [nativeToScVal(BigInt(marketId), { type: "u64" })]);
+export async function fetchMarketOnChain(
+  marketId: number,
+  contractId = APSIS_CONTRACT_ID,
+): Promise<OnChainMarket> {
+  const m = await simulateRead(
+    "get_market",
+    [nativeToScVal(BigInt(marketId), { type: "u64" })],
+    contractId,
+  );
   return {
     id: Number(m.id),
+    contractId,
     symbol: String(m.symbol),
     token: String(m.token),
     mu: Number(m.mu) / SCALE,
@@ -100,6 +119,8 @@ export async function fetchMarketOnChain(marketId: number): Promise<OnChainMarke
     antiSnipeMs: Number(m.anti_snipe_ms),
     resolved: Boolean(m.resolved),
     outcome: Number(m.outcome) / SCALE,
+    voided: Boolean(m.voided),
+    tradingHalted: Boolean(m.trading_halted),
   };
 }
 
@@ -121,11 +142,16 @@ export interface OnChainPosition {
 export async function fetchPositionOnChain(
   marketId: number,
   positionId: number,
+  contractId = APSIS_CONTRACT_ID,
 ): Promise<OnChainPosition> {
-  const p = await simulateRead("get_position", [
-    nativeToScVal(BigInt(marketId), { type: "u64" }),
-    nativeToScVal(BigInt(positionId), { type: "u64" }),
-  ]);
+  const p = await simulateRead(
+    "get_position",
+    [
+      nativeToScVal(BigInt(marketId), { type: "u64" }),
+      nativeToScVal(BigInt(positionId), { type: "u64" }),
+    ],
+    contractId,
+  );
   return {
     id: Number(p.id),
     marketId: Number(p.market_id),
@@ -142,22 +168,36 @@ export async function fetchPositionOnChain(
   };
 }
 
-export async function fetchAllUsdcMarketsOnChain(
+async function fetchMarketsForContract(
+  contractId: string,
   extraMarketIds: number[] = [],
 ): Promise<OnChainMarket[]> {
-  const count = await fetchMarketCountOnChain();
+  const count = await fetchMarketCountOnChain(contractId);
   const start = Math.max(1, count - 16);
   const idSet = new Set<number>();
   for (let id = start; id <= count; id++) idSet.add(id);
+  for (let id = 1; id <= Math.min(8, count); id++) idSet.add(id);
+  if (count >= 14) idSet.add(14);
   for (const id of extraMarketIds) {
     if (id >= 1 && id <= count) idSet.add(id);
   }
   const ids = Array.from(idSet);
-  const results = await Promise.allSettled(ids.map((id) => fetchMarketOnChain(id)));
+  const results = await Promise.allSettled(ids.map((id) => fetchMarketOnChain(id, contractId)));
   return results
     .filter((r): r is PromiseFulfilledResult<OnChainMarket> => r.status === "fulfilled")
     .map((r) => r.value)
     .filter((m) => m.token === USDC_SAC || extraMarketIds.includes(m.id));
+}
+
+export async function fetchAllUsdcMarketsOnChain(
+  extraMarketIds: number[] = [],
+): Promise<OnChainMarket[]> {
+  const active = await fetchMarketsForContract(APSIS_CONTRACT_ID, extraMarketIds).catch(() => []);
+  if (APSIS_LEGACY_CONTRACT_ID === APSIS_CONTRACT_ID) return active;
+  const legacy = await fetchMarketsForContract(APSIS_LEGACY_CONTRACT_ID, extraMarketIds).catch(
+    () => [],
+  );
+  return [...active, ...legacy];
 }
 
 async function signAndSendPrepared(params: {
@@ -220,8 +260,9 @@ export async function submitTradeSizedOnTestnet(params: {
   marketId: number;
   to: CurveParams;
   stakeUsdc: number;
+  contractId?: string;
 }): Promise<SorobanTradeResult> {
-  const contract = new Contract(APSIS_CONTRACT_ID);
+  const contract = new Contract(params.contractId || APSIS_CONTRACT_ID);
   const op = contract.call(
     "trade_sized",
     new Address(params.publicKey).toScVal(),
@@ -252,8 +293,9 @@ export async function submitClaimOnTestnet(params: {
   signExternal?: (xdr: string) => Promise<string>;
   marketId: number;
   positionId: number;
+  contractId?: string;
 }): Promise<SorobanClaimResult> {
-  const contract = new Contract(APSIS_CONTRACT_ID);
+  const contract = new Contract(params.contractId || APSIS_CONTRACT_ID);
   const op = contract.call(
     "claim",
     new Address(params.publicKey).toScVal(),

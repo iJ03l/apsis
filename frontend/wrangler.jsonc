@@ -6,6 +6,10 @@
   "triggers": {
     "crons": ["*/5 * * * *"]
   },
+  "vars": {
+    "APSIS_CONTRACT_ID": "CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO",
+    "APSIS_LEGACY_CONTRACT_ID": "CBL5NZ4PADS6YRNTAJV732SUCSGKWVSJR66GMYTWWJOVPWJSO5VA5QFO"
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
