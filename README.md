@@ -1,6 +1,6 @@
 # Apsis
 
-Apsis is a Stellar testnet app for people who want to bet on **where** a price will be, not only whether it goes up or down.
+Apsis is a Stellar testnet price-distribution AMM for traders who want to forecast **where** a price will settle, not only whether it goes up or down.
 
 You choose a short crypto market, drag a curve toward the price you expect, and stake test USDC. Your loss cannot exceed that stake. If the real settlement price lands near your curve, you can receive more than you staked. If it lands far away, you lose the stake.
 

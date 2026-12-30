@@ -4,7 +4,7 @@ Copy the text below into the Stellar Hacks: Full Orbit entry if you want the pub
 
 ---
 
-Apsis is a testnet prediction market on Stellar for people who want to say where a price will land, not just whether it goes up or down.
+Apsis is a testnet price-distribution prediction market on Stellar for traders who want to forecast where a price will settle, not just whether it goes up or down.
 
 You pick a short market such as BTC-5M, drag a curve toward the price you expect, and stake test USDC. Your worst loss is the stake. If the settlement price lands near your curve, you can make more than the stake. If it lands far away, you lose the stake and nothing more.
 
